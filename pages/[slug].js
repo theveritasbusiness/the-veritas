@@ -3,13 +3,17 @@ import TheVeritasShowcase from "../src/TheVeritasShowcase";
 import MarketsPage from "../src/MarketsPage";
 import { CATEGORY_CONFIG, getCategoryConfigBySlug } from "../src/content/categories";
 import { API_BASE } from "../src/lib/env";
+import { getMarketsSnapshot } from "../src/lib/marketsServer";
 
 export default function CategoryPage(props) {
   // Render the dedicated Markets page for the "markets" slug
   if (props.forcedCategory === "Markets") {
     return (
       <Layout>
-        <MarketsPage initialArticles={props.initialArticles} />
+        <MarketsPage
+          initialArticles={props.initialArticles}
+          initialMarketsSnapshot={props.initialMarketsSnapshot || null}
+        />
       </Layout>
     );
   }
@@ -68,10 +72,12 @@ export async function getStaticProps({ params }) {
   }
 
   try {
-    const [articlesRes, breakingRes, subcategoriesRes] = await Promise.all([
+    const isMarkets = category.slug === "markets";
+    const [articlesRes, breakingRes, subcategoriesRes, initialMarketsSnapshot] = await Promise.all([
       fetch(`${API_BASE}/articles?limit=60`),
       fetch(`${API_BASE}/articles/breaking`),
-      fetch(`${API_BASE}/subcategories`)
+      fetch(`${API_BASE}/subcategories`),
+      isMarkets ? getMarketsSnapshot().catch(() => null) : Promise.resolve(null)
     ]);
 
     const [initialArticles, initialBreaking, initialSubcategories] = await Promise.all([
@@ -98,13 +104,14 @@ export async function getStaticProps({ params }) {
         initialArticles: minimizedArticles,
         initialBreaking: minimizedBreaking,
         initialSubcategories: Array.isArray(initialSubcategories) ? initialSubcategories : [],
+        initialMarketsSnapshot: initialMarketsSnapshot ? JSON.parse(JSON.stringify(initialMarketsSnapshot)) : null,
         initialLoadError,
         forcedCategory: category.name,
         pageTitle: `${category.title} | The Veritas`,
         pageDescription: category.description,
         pageCanonical: `https://www.theveritas.in/${category.slug}`
       },
-      revalidate: 180
+      revalidate: isMarkets ? 60 : 180
     };
   } catch {
     return {
@@ -112,13 +119,14 @@ export async function getStaticProps({ params }) {
         initialArticles: [],
         initialBreaking: [],
         initialSubcategories: [],
+        initialMarketsSnapshot: null,
         initialLoadError: "Category content could not be loaded.",
         forcedCategory: category.name,
         pageTitle: `${category.title} | The Veritas`,
         pageDescription: category.description,
         pageCanonical: `https://www.theveritas.in/${category.slug}`
       },
-      revalidate: 180
+      revalidate: 60
     };
   }
 }

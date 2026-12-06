@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { fmtChange, fmtPct, formatIstTime } from "../lib/marketsFormat";
 
 function formatValue(item) {
   if (item.value == null || Number.isNaN(item.value)) return "--";
@@ -7,6 +8,7 @@ function formatValue(item) {
     item.label.includes("GOLD") ||
     item.label.includes("SILVER") ||
     item.label.includes("CRUDE") ||
+    item.label.includes("BRENT") ||
     item.label.includes("DOLLAR");
 
   return new Intl.NumberFormat("en-IN", {
@@ -15,57 +17,101 @@ function formatValue(item) {
   }).format(item.value);
 }
 
-function formatChange(value) {
-  if (value == null || Number.isNaN(value)) return "--";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)}`;
-}
-
-function formatPercent(value) {
-  if (value == null || Number.isNaN(value)) return "--";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)}%`;
-}
-
-export default function MarketTickerTape() {
-  const [items, setItems] = useState([]);
-  const [asOf, setAsOf] = useState("");
-  const [dataStatus, setDataStatus] = useState("Loading market quotes");
+export default function MarketTickerTape({ externalData = null }) {
+  const [items, setItems] = useState(() => (Array.isArray(externalData?.items) ? externalData.items : []));
+  const [asOf, setAsOf] = useState(() =>
+    externalData ? formatIstTime(externalData.sourceAsOf || externalData.checkedAt) || externalData.asOf || "" : ""
+  );
+  const [dataStatus, setDataStatus] = useState(() =>
+    externalData
+      ? externalData.unavailable
+        ? "Market data unavailable"
+        : externalData.stale
+          ? "Showing last quotes"
+          : "Live Markets"
+      : "Loading quotes"
+  );
 
   useEffect(() => {
+    if (!externalData) return;
+    if (Array.isArray(externalData.items) && externalData.items.length > 0) {
+      setItems(externalData.items);
+    }
+    const formatted = formatIstTime(externalData.sourceAsOf || externalData.checkedAt) || externalData.asOf || "";
+    if (formatted) setAsOf(formatted);
+    setDataStatus(
+      externalData.unavailable
+        ? "Market data unavailable"
+        : externalData.stale
+          ? "Showing last quotes"
+          : "Live Markets"
+    );
+  }, [externalData]);
+
+  useEffect(() => {
+    if (externalData) return undefined;
+
     let isMounted = true;
+    let timerId = null;
 
     async function load() {
       try {
         const res = await fetch("/api/market-tape");
         const data = await res.json();
 
-        if (isMounted) {
-          setItems(Array.isArray(data.items) ? data.items : []);
-          setAsOf(data.checkedAt || data.asOf || "");
-          setDataStatus(
-            data.unavailable
-              ? "Market data unavailable"
-              : data.stale
-                ? "Showing last successful quotes"
-                : "Provider checked"
-          );
+        if (!res.ok || data.unavailable) {
+          if (isMounted) {
+            setDataStatus((prev) => (items.length > 0 || prev === "Live Markets" ? "Showing last quotes" : "Market data unavailable"));
+          }
+          return;
         }
-        if (!res.ok) throw new Error(data.error || "Failed to load market tape");
+
+        if (isMounted) {
+          if (Array.isArray(data.items) && data.items.length > 0) {
+            setItems(data.items);
+          }
+          setAsOf(formatIstTime(data.sourceAsOf || data.checkedAt) || data.asOf || "");
+          setDataStatus(data.stale ? "Showing last quotes" : "Live Markets");
+        }
       } catch (error) {
         console.error("Market tape load failed:", error);
-        if (isMounted) setDataStatus("Market data unavailable");
+        if (isMounted) {
+          setDataStatus((prev) => (prev === "Live Markets" ? "Showing last quotes" : "Market data unavailable"));
+        }
       }
     }
 
-    load();
-    const intervalId = setInterval(load, 30000);
+    const scheduleNext = () => {
+      clearTimeout(timerId);
+      if (!isMounted) return;
+      timerId = setTimeout(async () => {
+        if (typeof document !== "undefined" && document.visibilityState !== "hidden") {
+          await load();
+        }
+        scheduleNext();
+      }, 25_000);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible" && isMounted) {
+        load();
+      }
+    };
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibility);
+    }
+
+    load().finally(scheduleNext);
 
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      clearTimeout(timerId);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibility);
+      }
     };
-  }, []);
+  }, [Boolean(externalData)]);
 
   const visibleItems = useMemo(
     () => items.filter((item) => item && item.value != null && !Number.isNaN(item.value)),
@@ -79,10 +125,8 @@ export default function MarketTickerTape() {
           <div className="market-strip-track">
             <div className="market-strip-anchor">
               <span className="market-strip-dot" aria-hidden="true" />
-              <span>Market Quotes</span>
-              <span className="market-strip-time">
-                {dataStatus}{asOf ? ` · ${asOf}` : ""}
-              </span>
+              <span>{dataStatus}</span>
+              {asOf ? <span className="market-strip-time">As of {asOf} IST</span> : null}
             </div>
             {(visibleItems.length ? [...visibleItems, ...visibleItems] : Array.from({ length: 10 })).map(
               (item, index) =>
@@ -98,8 +142,8 @@ export default function MarketTickerTape() {
                       <span className="market-card-arrow" aria-hidden="true">
                         {item.change > 0 ? "▲" : item.change < 0 ? "▼" : "•"}
                       </span>
-                      <span>{formatChange(item.change)}</span>
-                      <span className="market-card-percent">{formatPercent(item.changePercent)}</span>
+                      <span>{fmtChange(item.change)}</span>
+                      <span className="market-card-percent">{fmtPct(item.changePercent)}</span>
                     </div>
                   </div>
                 ) : (
@@ -265,4 +309,3 @@ export default function MarketTickerTape() {
     </section>
   );
 }
-

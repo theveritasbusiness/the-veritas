@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "../lib/router";
+import { formatIstTime } from "../lib/marketsFormat";
 
 
 // Simple helper to format price numbers in Indian currency style
@@ -54,7 +55,7 @@ export default function MarketsSection() {
     loadRecharts();
   }, []);
 
-  // Fetch Chart Data
+  // Fetch Chart Data (visibility-aware 30s polling)
   useEffect(() => {
     let isCurrent = true;
     async function fetchChart() {
@@ -62,7 +63,7 @@ export default function MarketsSection() {
         const res = await fetch(`/api/market-chart?symbol=${chartSymbol}&range=${chartRange}`);
         if (!res.ok) throw new Error("Failed to fetch chart");
         const data = await res.json();
-        if (isCurrent) {
+        if (isCurrent && data && !data.unavailable) {
           setChartData(data);
         }
       } catch (err) {
@@ -72,11 +73,13 @@ export default function MarketsSection() {
       }
     }
     fetchChart();
-    const refresh = setInterval(fetchChart, 30_000);
+    const refresh = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") fetchChart();
+    }, 30_000);
     return () => { isCurrent = false; clearInterval(refresh); };
   }, [chartSymbol, chartRange]);
 
-  // Fetch Top Gainers Data
+  // Fetch Top Gainers Data (visibility-aware 30s polling)
   useEffect(() => {
     let isCurrent = true;
     async function fetchGainers() {
@@ -84,7 +87,7 @@ export default function MarketsSection() {
         const res = await fetch(`/api/market-movers?exchange=${gainersExchange}&type=gainers`);
         if (!res.ok) throw new Error("Failed to fetch gainers");
         const data = await res.json();
-        if (isCurrent) {
+        if (isCurrent && Array.isArray(data)) {
           setGainersData(data);
         }
       } catch (err) {
@@ -94,11 +97,13 @@ export default function MarketsSection() {
       }
     }
     fetchGainers();
-    const refresh = setInterval(fetchGainers, 30_000);
+    const refresh = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") fetchGainers();
+    }, 30_000);
     return () => { isCurrent = false; clearInterval(refresh); };
   }, [gainersExchange]);
 
-  // Fetch Top Losers Data
+  // Fetch Top Losers Data (visibility-aware 30s polling)
   useEffect(() => {
     let isCurrent = true;
     async function fetchLosers() {
@@ -106,7 +111,7 @@ export default function MarketsSection() {
         const res = await fetch(`/api/market-movers?exchange=${losersExchange}&type=losers`);
         if (!res.ok) throw new Error("Failed to fetch losers");
         const data = await res.json();
-        if (isCurrent) {
+        if (isCurrent && Array.isArray(data)) {
           setLosersData(data);
         }
       } catch (err) {
@@ -116,20 +121,21 @@ export default function MarketsSection() {
       }
     }
     fetchLosers();
-    const refresh = setInterval(fetchLosers, 30_000);
+    const refresh = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") fetchLosers();
+    }, 30_000);
     return () => { isCurrent = false; clearInterval(refresh); };
   }, [losersExchange]);
 
-  // Fetch Gold/Silver Commodities Chart Data
+  // Fetch Gold/Silver Commodities Chart Data (visibility-aware 30s polling)
   useEffect(() => {
     let isCurrent = true;
     async function fetchMetal() {
-      setMetalLoading(true);
       try {
         const res = await fetch(`/api/commodities-chart?metal=${metalType}&range=${metalRange}`);
         if (!res.ok) throw new Error("Failed to fetch commodities chart");
         const data = await res.json();
-        if (isCurrent) {
+        if (isCurrent && data && !data.unavailable) {
           setMetalData(data);
         }
       } catch (err) {
@@ -139,7 +145,10 @@ export default function MarketsSection() {
       }
     }
     fetchMetal();
-    return () => { isCurrent = false; };
+    const refresh = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") fetchMetal();
+    }, 30_000);
+    return () => { isCurrent = false; clearInterval(refresh); };
   }, [metalType, metalRange]);
 
   // Chart net change coloring
@@ -375,7 +384,8 @@ export default function MarketsSection() {
             <div className="mt-2.5 text-[9.5px] text-neutral-500 font-medium tracking-wide">
               {chartData ? (
                 <span>
-                  Last updated: Today | {chartData.asOf || "--:--"} {chartData.isFallback ? "(Fallback Data)" : ""}
+                  As of: {chartData.asOf || formatIstTime(chartData.sourceAsOf) || "--:--"} IST{" "}
+                  {chartData.stale ? "(Cached)" : ""}
                 </span>
               ) : (
                 <span>Updating indices...</span>
@@ -695,7 +705,11 @@ export default function MarketsSection() {
                       <div
                         className="absolute top-0 left-0 h-full rounded-full"
                         style={{
-                          width: `${Math.max(5, Math.min(95, ((stats.close - stats.low) / (stats.high - stats.low)) * 100))}%`,
+                          width: `${
+                            stats.high > stats.low
+                              ? Math.max(5, Math.min(95, ((stats.close - stats.low) / (stats.high - stats.low)) * 100))
+                              : 50
+                          }%`,
                           background: metalType === "gold"
                             ? "linear-gradient(90deg, #92400e, #f59e0b)"
                             : "linear-gradient(90deg, #475569, #94a3b8)",
