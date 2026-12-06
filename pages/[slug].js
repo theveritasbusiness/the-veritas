@@ -69,7 +69,7 @@ export async function getStaticProps({ params }) {
 
   try {
     const [articlesRes, breakingRes, subcategoriesRes] = await Promise.all([
-      fetch(`${API_BASE}/articles`),
+      fetch(`${API_BASE}/articles?limit=60`),
       fetch(`${API_BASE}/articles/breaking`),
       fetch(`${API_BASE}/subcategories`)
     ]);
@@ -79,6 +79,10 @@ export async function getStaticProps({ params }) {
       breakingRes.ok ? breakingRes.json() : [],
       subcategoriesRes.ok ? subcategoriesRes.json() : []
     ]);
+    const initialLoadError = [articlesRes, breakingRes, subcategoriesRes]
+      .some((response) => !response.ok)
+      ? "Some category content could not be loaded."
+      : "";
 
     const minimizedArticles = (Array.isArray(initialArticles) ? initialArticles : [])
       .slice(0, 60)
@@ -94,13 +98,13 @@ export async function getStaticProps({ params }) {
         initialArticles: minimizedArticles,
         initialBreaking: minimizedBreaking,
         initialSubcategories: Array.isArray(initialSubcategories) ? initialSubcategories : [],
-        initialLoadError: "",
+        initialLoadError,
         forcedCategory: category.name,
         pageTitle: `${category.title} | The Veritas`,
         pageDescription: category.description,
         pageCanonical: `https://www.theveritas.in/${category.slug}`
       },
-      revalidate: 60
+      revalidate: 180
     };
   } catch {
     return {
@@ -108,13 +112,14 @@ export async function getStaticProps({ params }) {
         initialArticles: [],
         initialBreaking: [],
         initialSubcategories: [],
-        initialLoadError: "",
+        initialLoadError: "Category content could not be loaded.",
         forcedCategory: category.name,
         pageTitle: `${category.title} | The Veritas`,
         pageDescription: category.description,
         pageCanonical: `https://www.theveritas.in/${category.slug}`
       },
-      revalidate: 60
+      revalidate: 180
     };
   }
 }
+

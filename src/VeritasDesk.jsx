@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "./lib/router";
-import { fetchArticles, fetchBreaking } from "./api";
+import { fetchArticles, fetchArticleStats, fetchBreaking } from "./api";
 import Seo from "./components/Seo";
 import { getArticleDisplayTime } from "./utils/time";
 
@@ -29,6 +29,7 @@ export default function VeritasDesk() {
   const location = useLocation();
   const [articles, setArticles] = useState([]);
   const [breaking, setBreaking] = useState([]);
+  const [articleStats, setArticleStats] = useState({ articleCount: 0, categories: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => new Date());
@@ -65,15 +66,17 @@ export default function VeritasDesk() {
 
     async function loadData() {
       try {
-        const [allArticles, breakingArticles] = await Promise.all([
-          fetchArticles(),
-          fetchBreaking()
+        const [allArticles, breakingArticles, stats] = await Promise.all([
+          fetchArticles({ limit: 20 }),
+          fetchBreaking(),
+          fetchArticleStats()
         ]);
 
         if (cancelled) return;
 
         setArticles(allArticles);
         setBreaking(breakingArticles);
+        setArticleStats(stats);
         setError("");
       } catch (err) {
         if (cancelled) return;
@@ -105,32 +108,25 @@ export default function VeritasDesk() {
   const breakingBoard = breaking.length ? breaking : latestStories.slice(0, 5);
 
   const categoryMatrix = useMemo(() => {
-    const counts = new Map();
-    for (const article of articles) {
-      const category = article.category || "Unsorted";
-      counts.set(category, (counts.get(category) || 0) + 1);
-    }
-
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
+    return articleStats.categories
       .slice(0, 6)
-      .map(([label, count], index) => ({
-        label,
-        count,
+      .map((item, index) => ({
+        label: item.category,
+        count: item.count,
         priority: ["Critical", "Elevated", "Active", "Watching", "Scanning", "Queued"][index] || "Watching"
       }));
-  }, [articles]);
+  }, [articleStats.categories]);
 
   const monitorCounts = useMemo(
     () => [
-      { label: "Live Stories", value: String(articles.length || 0).padStart(2, "0") },
+      { label: "Live Stories", value: String(articleStats.articleCount || 0).padStart(2, "0") },
       { label: "Breaking Items", value: String(breaking.length || 0).padStart(2, "0") },
       {
         label: "Tracked Categories",
-        value: String(new Set(articles.map((item) => item.category).filter(Boolean)).size).padStart(2, "0")
+        value: String(articleStats.categories.length || 0).padStart(2, "0")
       }
     ],
-    [articles, breaking]
+    [articleStats, breaking]
   );
 
   const regionalSignals = useMemo(
@@ -605,3 +601,4 @@ export default function VeritasDesk() {
     </div>
   );
 }
+

@@ -56,28 +56,34 @@ function minimizeOriginal(original) {
 
 export async function getStaticProps() {
   try {
-    const [articlesRes, breakingRes, subcategoriesRes, shortsRes, originalsRes] = await Promise.all([
-      fetch(`${API_BASE}/articles`),
+    const [articlesRes, sliderRes, breakingRes, subcategoriesRes, shortsRes, originalsRes] = await Promise.all([
+      fetch(`${API_BASE}/articles?limit=60`),
+      fetch(`${API_BASE}/articles?homepage_slider=true`),
       fetch(`${API_BASE}/articles/breaking`),
       fetch(`${API_BASE}/subcategories`),
       fetch(`${API_BASE}/shorts`),
       fetch(`${API_BASE}/originals`)
     ]);
 
-    const [initialArticles, initialBreaking, initialSubcategories, initialShorts, initialOriginals] =
+    const [recentArticles, sliderArticles, initialBreaking, initialSubcategories, initialShorts, initialOriginals] =
       await Promise.all([
         articlesRes.ok ? articlesRes.json() : [],
+        sliderRes.ok ? sliderRes.json() : [],
         breakingRes.ok ? breakingRes.json() : [],
         subcategoriesRes.ok ? subcategoriesRes.json() : [],
         shortsRes.ok ? shortsRes.json() : [],
         originalsRes.ok ? originalsRes.json() : []
       ]);
+    const initialArticles = [...new Map(
+      [...(Array.isArray(recentArticles) ? recentArticles : []), ...(Array.isArray(sliderArticles) ? sliderArticles : [])]
+        .map((article) => [String(article.id || article.slug), article])
+    ).values()];
+    const initialLoadError = [articlesRes, sliderRes, breakingRes, subcategoriesRes, shortsRes, originalsRes]
+      .some((response) => !response.ok)
+      ? "Some homepage content could not be loaded."
+      : "";
 
-    const allArticles = Array.isArray(initialArticles) ? initialArticles : [];
-    // The newest 60 feed the page, plus every homepage-slider article however old:
-    // the slider is picked from this list, so a capped list silently dropped
-    // older slider picks made in the CMS.
-    const minimizedArticles = allArticles
+    const minimizedArticles = (Array.isArray(initialArticles) ? initialArticles : [])
       .filter((article, index) => index < 60 || article.show_on_slider)
       .map(minimizeArticle)
       .filter(Boolean);
@@ -96,9 +102,9 @@ export async function getStaticProps() {
           .slice(0, 4)
           .map(minimizeOriginal)
           .filter(Boolean),
-        initialLoadError: ""
+        initialLoadError
       },
-      revalidate: 60
+      revalidate: 180
     };
   } catch {
     return {
@@ -108,9 +114,10 @@ export async function getStaticProps() {
         initialSubcategories: [],
         initialShorts: [],
         initialOriginals: [],
-        initialLoadError: ""
+        initialLoadError: "Homepage content could not be loaded."
       },
-      revalidate: 60
+      revalidate: 180
     };
   }
 }
+

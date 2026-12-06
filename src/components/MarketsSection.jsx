@@ -58,7 +58,6 @@ export default function MarketsSection() {
   useEffect(() => {
     let isCurrent = true;
     async function fetchChart() {
-      setChartLoading(true);
       try {
         const res = await fetch(`/api/market-chart?symbol=${chartSymbol}&range=${chartRange}`);
         if (!res.ok) throw new Error("Failed to fetch chart");
@@ -73,14 +72,14 @@ export default function MarketsSection() {
       }
     }
     fetchChart();
-    return () => { isCurrent = false; };
+    const refresh = setInterval(fetchChart, 30_000);
+    return () => { isCurrent = false; clearInterval(refresh); };
   }, [chartSymbol, chartRange]);
 
   // Fetch Top Gainers Data
   useEffect(() => {
     let isCurrent = true;
     async function fetchGainers() {
-      setGainersLoading(true);
       try {
         const res = await fetch(`/api/market-movers?exchange=${gainersExchange}&type=gainers`);
         if (!res.ok) throw new Error("Failed to fetch gainers");
@@ -95,14 +94,14 @@ export default function MarketsSection() {
       }
     }
     fetchGainers();
-    return () => { isCurrent = false; };
+    const refresh = setInterval(fetchGainers, 30_000);
+    return () => { isCurrent = false; clearInterval(refresh); };
   }, [gainersExchange]);
 
   // Fetch Top Losers Data
   useEffect(() => {
     let isCurrent = true;
     async function fetchLosers() {
-      setLosersLoading(true);
       try {
         const res = await fetch(`/api/market-movers?exchange=${losersExchange}&type=losers`);
         if (!res.ok) throw new Error("Failed to fetch losers");
@@ -117,7 +116,8 @@ export default function MarketsSection() {
       }
     }
     fetchLosers();
-    return () => { isCurrent = false; };
+    const refresh = setInterval(fetchLosers, 30_000);
+    return () => { isCurrent = false; clearInterval(refresh); };
   }, [losersExchange]);
 
   // Fetch Gold/Silver Commodities Chart Data
@@ -770,3 +770,4 @@ export default function MarketsSection() {
     </section>
   );
 }
+

@@ -30,6 +30,7 @@ function formatPercent(value) {
 export default function MarketTickerTape() {
   const [items, setItems] = useState([]);
   const [asOf, setAsOf] = useState("");
+  const [dataStatus, setDataStatus] = useState("Loading market quotes");
 
   useEffect(() => {
     let isMounted = true;
@@ -38,19 +39,27 @@ export default function MarketTickerTape() {
       try {
         const res = await fetch("/api/market-tape");
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load market tape");
 
         if (isMounted) {
           setItems(Array.isArray(data.items) ? data.items : []);
-          setAsOf(data.asOf || "");
+          setAsOf(data.checkedAt || data.asOf || "");
+          setDataStatus(
+            data.unavailable
+              ? "Market data unavailable"
+              : data.stale
+                ? "Showing last successful quotes"
+                : "Provider checked"
+          );
         }
+        if (!res.ok) throw new Error(data.error || "Failed to load market tape");
       } catch (error) {
         console.error("Market tape load failed:", error);
+        if (isMounted) setDataStatus("Market data unavailable");
       }
     }
 
     load();
-    const intervalId = setInterval(load, 60000);
+    const intervalId = setInterval(load, 30000);
 
     return () => {
       isMounted = false;
@@ -70,8 +79,10 @@ export default function MarketTickerTape() {
           <div className="market-strip-track">
             <div className="market-strip-anchor">
               <span className="market-strip-dot" aria-hidden="true" />
-              <span>Live Markets</span>
-              {asOf ? <span className="market-strip-time">Updated {asOf}</span> : null}
+              <span>Market Quotes</span>
+              <span className="market-strip-time">
+                {dataStatus}{asOf ? ` · ${asOf}` : ""}
+              </span>
             </div>
             {(visibleItems.length ? [...visibleItems, ...visibleItems] : Array.from({ length: 10 })).map(
               (item, index) =>
@@ -254,3 +265,4 @@ export default function MarketTickerTape() {
     </section>
   );
 }
+

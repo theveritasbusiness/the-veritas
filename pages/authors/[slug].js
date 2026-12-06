@@ -2,7 +2,7 @@ import Layout from "../../src/components/Layout";
 import Seo from "../../src/components/Seo";
 import { Link } from "../../src/lib/router";
 import { API_BASE } from "../../src/lib/env";
-import { collectAuthorProfiles, getAuthorInitials, getAuthorProfile } from "../../src/content/authors";
+import { getAuthorInitials, getAuthorNameVariants, getAuthorProfile } from "../../src/content/authors";
 import { getArticleDisplayTime } from "../../src/utils/time";
 
 function AuthorAvatar({ profile }) {
@@ -11,6 +11,9 @@ function AuthorAvatar({ profile }) {
       <img
         src={profile.image}
         alt={profile.name}
+        width="600"
+        height="600"
+        loading="lazy"
         className="h-24 w-24 rounded-[22px] object-cover"
       />
     );
@@ -121,7 +124,11 @@ export default function AuthorPage({ profile, articles }) {
   );
 }
 
-export async function getServerSideProps({ params }) {
+export async function getStaticPaths() {
+  return { paths: [], fallback: "blocking" };
+}
+
+export async function getStaticProps({ params }) {
   const slug = params?.slug;
 
   if (!slug) {
@@ -129,25 +136,27 @@ export async function getServerSideProps({ params }) {
   }
 
   try {
-    const response = await fetch(`${API_BASE}/articles`);
-    const articles = response.ok ? await response.json() : [];
-    const allProfiles = collectAuthorProfiles(Array.isArray(articles) ? articles : []);
-    const profile = allProfiles.find((item) => item.slug === slug) || getAuthorProfile(slug.replace(/-/g, " "));
-    const authorArticles = (Array.isArray(articles) ? articles : []).filter(
-      (article) => getAuthorProfile(article.author_name || "The Veritas Desk").slug === slug
+    const profile = getAuthorProfile(slug.replace(/-/g, " "));
+    const authorNames = getAuthorNameVariants(profile.name);
+    const response = await fetch(
+      `${API_BASE}/articles?author=${encodeURIComponent(authorNames.join("|"))}&limit=200`
     );
+    const articles = response.ok ? await response.json() : [];
+    const authorArticles = Array.isArray(articles) ? articles : [];
 
-    if (authorArticles.length === 0 && !profile) {
-      return { notFound: true };
+    if (!response.ok) {
+      return { notFound: true, revalidate: 300 };
     }
 
     return {
       props: {
         profile,
         articles: authorArticles
-      }
+      },
+      revalidate: 300
     };
   } catch {
-    return { notFound: true };
+    return { notFound: true, revalidate: 300 };
   }
 }
+

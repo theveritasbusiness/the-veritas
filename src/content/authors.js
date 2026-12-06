@@ -27,7 +27,7 @@ const KNOWN_AUTHORS = {
     role: "Founder & Chief Executive Officer",
     linkedin: "https://www.linkedin.com/in/kavye-singhal-40237a403/",
     bio: "Kavye Singhal leads The Veritas with a vision for impactful journalism, public trust, and long-term editorial growth.",
-    image: "/Kavya.PNG",
+    image: "/Kavya.webp",
     lead: true
   },
   [slugifyAuthor("Soumyadeep Mondal")]: {
@@ -35,7 +35,7 @@ const KNOWN_AUTHORS = {
     role: "Co-Founder & Chief Administrative Officer",
     linkedin: "https://www.linkedin.com/in/soumyadeep-mondal-01a21b3a5/",
     bio: "Soumyadeep Mondal is the Co-founder and Chief Administrative Officer of The Veritas, managing the organization's operations and administrative functions.",
-    image: "/Soumyadeep.jpeg",
+    image: "/Soumyadeep.webp",
     lead: true
   },
   [slugifyAuthor("Sidharth Sharma")]: {
@@ -44,7 +44,7 @@ const KNOWN_AUTHORS = {
     linkedin: "https://www.linkedin.com/in/siddy-kahanikaar/",
     wikidata: "https://www.wikidata.org/wiki/Q141665335",
     bio: "Sidharth Sharma is the Chief Technology Officer of The Veritas, driving the organization's digital innovation and technical strategy.",
-    image: "/Sidharth.png",
+    image: "/Sidharth.webp",
     lead: true
   },
   [slugifyAuthor("Tavisha Kaushik")]: {
@@ -52,7 +52,7 @@ const KNOWN_AUTHORS = {
     role: "Editor in Chief & Chief Marketing Officer",
     linkedin: "https://www.linkedin.com/in/tavisha-kaushik-975a91315/",
     bio: "Tavisha Kaushik leads The Veritas newsroom with a sharp editorial eye, overseeing the publication's news direction, editorial standards, and long-form coverage priorities.",
-    image: "/Tavisha.jpeg",
+    image: "/Tavisha.webp",
     lead: true
   },
   [slugifyAuthor("Sumit Bhatt")]: {
@@ -60,7 +60,7 @@ const KNOWN_AUTHORS = {
     role: "Chief Developer",
     linkedin: "https://www.linkedin.com/in/sumit-bhatt-753186218/",
     bio: "Sumit Bhatt leads core development work at The Veritas, strengthening the platform, publishing tools, and product reliability across the newsroom stack.",
-    image: "/Sumit.jpeg"
+    image: "/Sumit.webp"
   },
   [slugifyAuthor("Manish Kumar Kushwaha")]: {
     name: "Manish Kumar Kushwaha",
@@ -74,14 +74,14 @@ const KNOWN_AUTHORS = {
     role: "News Correspondent",
     linkedin: "https://www.linkedin.com/in/madhvi-gautam-0346a521b/",
     bio: "Madhavi contributes to The Veritas through ground reporting, developing stories, and newsroom inputs across key coverage areas.",
-    image: "/Madhavi.png"
+    image: "/Madhavi.webp"
   },
   [slugifyAuthor("Debadrita Dey")]: {
     name: "Debadrita Dey",
     role: "News Correspondent",
     linkedin: "https://www.linkedin.com/in/debadrita-dey-16605b271/",
     bio: "Debadrita Dey contributes to The Veritas through reporting support, field-driven updates, and developing news coverage.",
-    image: "/Debadrita.png"
+    image: "/Debadrita.webp"
   },
   [slugifyAuthor("Yashwardhan")]: {
     name: "Yashwardhan",
@@ -95,7 +95,7 @@ const KNOWN_AUTHORS = {
     role: "Sports Correspondent",
     linkedin: "",
     bio: "Alisha Chawla contributes to The Veritas with sports reporting, match coverage, and timely updates across the sports desk.",
-    image: "/Alisha_The-Veritas.png"
+    image: "/Alisha_The-Veritas.webp"
   },
   [slugifyAuthor("Madhvi")]: {
     name: "Madhvi",
@@ -174,6 +174,15 @@ export function getAuthorProfile(name = "") {
   };
 }
 
+export function getAuthorNameVariants(name = "") {
+  const profile = getAuthorProfile(name);
+  const aliases = Object.entries(AUTHOR_ALIASES)
+    .filter(([, canonicalSlug]) => canonicalSlug === profile.slug)
+    .map(([aliasSlug]) => aliasSlug.replace(/-/g, " "));
+
+  return Array.from(new Set([profile.name, ...aliases]));
+}
+
 export function collectAuthorProfiles(articles = []) {
   const seen = new Map();
 
@@ -208,3 +217,4 @@ export function getFeaturedTeamProfiles() {
       : null;
   }).filter(Boolean);
 }
+

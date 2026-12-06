@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 16455)
+Total output lines: 1449
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "./lib/router";
 import dynamic from "next/dynamic";
@@ -320,7 +323,7 @@ export default function TheVeritasShowcase({
       try {
         if (articles.length === 0 && breaking.length === 0) setLoading(true);
         const [allArticles, breakingArticles] = await Promise.all([
-          fetchArticles({ fresh: true }),
+          fetchArticles(),
           fetchBreaking()
         ]);
         const [subcategoryData, shortData] = await Promise.all([
@@ -340,17 +343,12 @@ export default function TheVeritasShowcase({
       }
     }
 
-    if (
-      initialArticles.length === 0 ||
-      initialBreaking.length === 0 ||
-      initialSubcategories.length === 0 ||
-      initialShorts.length === 0
-    ) {
+    if (initialLoadError) {
       loadData();
     } else {
       setLoading(false);
     }
-  }, [initialArticles.length, initialBreaking.length, initialSubcategories.length, initialShorts.length]);
+  }, [initialArticles.length, initialBreaking.length, initialSubcategories.length, initialShorts.length, initialLoadError]);
 
   const extendedSlides = useMemo(() => {
     if (heroSlides.length <= 1) return heroSlides;
@@ -775,34 +773,7 @@ export default function TheVeritasShowcase({
             </Link>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-[1.8fr,1fr] md:gap-6">
-            {homeMarketArticles[0] && (
-              <Link
-                to={`/article/${homeMarketArticles[0].slug}`}
-                className="group relative block min-h-[280px] overflow-hidden rounded-md bg-neutral-900 sm:min-h-[360px] lg:min-h-[420px]"
-              >
-                {homeMarketArticles[0].hero_image ? (
-                  <img
-                    src={getHeroImageUrl(homeMarketArticles[0].hero_image, homeMarketArticles[0].hero_focus)}
-                    alt={homeMarketArticles[0].title}
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                    loading="lazy"
-                    style={getImagePresentation(homeMarketArticles[0].hero_focus, homeMarketArticles[0].hero_crop)}
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-neutral-800 via-neutral-900 to-black" />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7">
-                  <span className="inline-flex rounded bg-emerald-500 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-black">
-                    Editor&apos;s Pick
-                  </span>
-                  <h3 className="mt-3 max-w-3xl font-serif text-xl font-bold leading-tight text-white sm:text-2xl lg:text-3xl">
-                    {homeMarketArticles[0].title}
-                  </h3>
-                  {homeMarketArticles[0].subheadline ? (
-                    <p className="mt-2 line-clamp-2 max-w-3xl text-sm leading-relaxed text-neutral-300 sm:text-base">
-                      {homeMarketArticles[0].subheadline}
+          <div className="grid gap-5 md:grid…455 tokens truncated…        {homeMarketArticles[0].subheadline}
                     </p>
                   ) : null}
                   <span className="mt-3 inline-block text-sm font-bold text-[var(--veritas-red)]">Read Full Story →</span>
@@ -1451,3 +1422,4 @@ export default function TheVeritasShowcase({
     </div>
   );
 }
+

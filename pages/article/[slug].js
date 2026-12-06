@@ -17,7 +17,11 @@ export default function ArticleRoute({ readMore = [], ...props }) {
   );
 }
 
-export async function getServerSideProps({ params }) {
+export async function getStaticPaths() {
+  return { paths: [], fallback: "blocking" };
+}
+
+export async function getStaticProps({ params }) {
   const slug = params?.slug;
 
   if (!slug) {
@@ -27,11 +31,11 @@ export async function getServerSideProps({ params }) {
   try {
     const [articleRes, latestRes] = await Promise.all([
       fetch(`${API_BASE}/articles/${slug}`),
-      fetch(`${API_BASE}/articles`)
+      fetch(`${API_BASE}/articles?limit=30`)
     ]);
 
     if (!articleRes.ok) {
-      return { notFound: true };
+      return { notFound: true, revalidate: 60 };
     }
 
     const [initialArticle, latestData] = await Promise.all([
@@ -66,9 +70,11 @@ export async function getServerSideProps({ params }) {
         initialLatest: Array.isArray(latestData) ? latestData.slice(0, 5) : [],
         readMore: buildReadMore(Array.isArray(latestData) ? latestData : [], initialArticle),
         initialError: ""
-      }
+      },
+      revalidate: 60
     };
   } catch {
-    return { notFound: true };
+    return { notFound: true, revalidate: 60 };
   }
 }
+

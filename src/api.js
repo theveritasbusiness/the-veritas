@@ -65,7 +65,9 @@ async function readJson(res) {
   }
 
   if (!res.ok) {
-    throw new Error(data.error || "Request failed");
+    const error = new Error(data.error || "Request failed");
+    error.status = res.status;
+    throw error;
   }
 
   return data;
@@ -73,8 +75,10 @@ async function readJson(res) {
 
 export async function fetchJson(path, options = {}, retries = 2) {
   let lastError;
+  const method = String(options.method || "GET").toUpperCase();
+  const maxRetries = method === "GET" || method === "HEAD" ? Math.min(retries, 1) : 0;
 
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     try {
       const res = await withTimeout((signal) =>
         fetch(`${API_BASE}${path}`, {
@@ -85,8 +89,12 @@ export async function fetchJson(path, options = {}, retries = 2) {
       return await readJson(res);
     } catch (error) {
       lastError = error;
-      if (attempt < retries) {
+      // Retrying an HTTP error repeats work the backend has already performed.
+      // Retry only a transient network/timeout failure, and never replay writes.
+      if (attempt < maxRetries && !Number.isInteger(error?.status)) {
         await sleep(1200 * (attempt + 1));
+      } else {
+        break;
       }
     }
   }
@@ -94,8 +102,11 @@ export async function fetchJson(path, options = {}, retries = 2) {
   throw lastError || new Error("Request failed");
 }
 
-export async function fetchArticles({ fresh = false } = {}) {
-  const path = fresh ? `/articles?ts=${Date.now()}` : "/articles";
+export async function fetchArticles({ fresh = false, limit } = {}) {
+  const params = new URLSearchParams();
+  if (limit) params.set("limit", String(limit));
+  if (fresh) params.set("ts", String(Date.now()));
+  const path = `/articles${params.size ? `?${params.toString()}` : ""}`;
   const data = await fetchJson(path, fresh ? {
     cache: "no-store",
     headers: { "Cache-Control": "no-cache" }
@@ -108,6 +119,10 @@ export async function fetchBreaking() {
   const data = await fetchJson("/articles/breaking");
   writeCache(BREAKING_CACHE_KEY, data);
   return data;
+}
+
+export function fetchArticleStats() {
+  return fetchJson("/articles/stats");
 }
 
 export async function fetchArticleBySlug(slug) {
@@ -308,3 +323,4 @@ export function loadCachedArticles() {
 export function loadCachedBreaking() {
   return readCache(BREAKING_CACHE_KEY);
 }
+

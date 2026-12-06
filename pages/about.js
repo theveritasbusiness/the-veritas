@@ -10,6 +10,9 @@ function TeamAvatar({ profile }) {
       <img
         src={profile.image}
         alt={profile.name}
+        width="600"
+        height="600"
+        loading="lazy"
         className="h-20 w-20 rounded-2xl object-cover"
       />
     );
@@ -272,13 +275,14 @@ export default function AboutPage({ authors = [], articleCount = 0 }) {
 
 export async function getStaticProps() {
   try {
-    const response = await fetch(`${API_BASE}/articles`);
-    const articles = response.ok ? await response.json() : [];
+    const response = await fetch(`${API_BASE}/articles?count=1`);
+    const data = response.ok ? await response.json() : { count: 0 };
+    const articleCount = Array.isArray(data) ? data.length : Number(data.count) || 0;
 
     return {
       props: {
         authors: getFeaturedTeamProfiles(),
-        articleCount: Array.isArray(articles) ? articles.length : 0
+        articleCount
       },
       revalidate: 60
     };
@@ -292,3 +296,4 @@ export async function getStaticProps() {
     };
   }
 }
+
