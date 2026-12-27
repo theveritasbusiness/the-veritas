@@ -209,8 +209,8 @@ export default function Layout({ children }) {
               return (
                 <li
                   key={item}
-                  className="cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif"
-                  style={{ color: item === "Markets" ? "#FFCD1C" : isActive ? "var(--veritas-red)" : undefined }}
+                  className={`cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif${item === "Markets" ? " veritas-markets-nav" : ""}`}
+                  style={{ color: item === "Markets" ? "#FFFFFF" : isActive ? "var(--veritas-red)" : undefined }}
                   onClick={() => {
                     if (item === "Home") {
                       navigate("/");
@@ -531,6 +531,18 @@ export default function Layout({ children }) {
       </footer>
 
       <style>{`
+        .veritas-markets-nav {
+          outline: 1px solid #FFCD1C;
+          outline-offset: 5px;
+          transition: transform 150ms ease, box-shadow 150ms ease;
+        }
+        .veritas-markets-nav:hover {
+          transform: translateY(-1px) scale(1.03);
+          box-shadow: 0 0 10px rgba(255, 205, 28, 0.2);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .veritas-markets-nav:hover { transform: none; }
+        }
 .veritas-search {
   position: relative;
   width: 46px;
