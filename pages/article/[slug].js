@@ -43,6 +43,23 @@ export async function getStaticProps({ params }) {
       latestRes.ok ? latestRes.json() : []
     ]);
 
+    const latestArticles = Array.isArray(latestData) ? latestData : [];
+    let readMorePool = latestArticles;
+    if (
+      initialArticle?.category &&
+      buildReadMore(latestArticles, initialArticle).length < 3
+    ) {
+      const categoryRes = await fetch(
+        `${API_BASE}/articles?category=${encodeURIComponent(initialArticle.category)}&limit=6`
+      ).catch(() => null);
+      if (categoryRes?.ok) {
+        const categoryData = await categoryRes.json().catch(() => []);
+        if (Array.isArray(categoryData) && categoryData.length > 0) {
+          readMorePool = categoryData;
+        }
+      }
+    }
+
     const normalizedIncomingSlug = cleanArticleSlug(slug);
     const normalizedArticleSlug = cleanArticleSlug(initialArticle?.slug);
 
@@ -67,8 +84,8 @@ export async function getStaticProps({ params }) {
     return {
       props: {
         initialArticle: initialArticle || null,
-        initialLatest: Array.isArray(latestData) ? latestData.slice(0, 5) : [],
-        readMore: buildReadMore(Array.isArray(latestData) ? latestData : [], initialArticle),
+        initialLatest: latestArticles.slice(0, 5),
+        readMore: buildReadMore(readMorePool, initialArticle),
         initialError: ""
       },
       revalidate: 60

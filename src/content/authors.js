@@ -137,14 +137,18 @@ const ABOUT_VISIBLE_ORDER = [
   slugifyAuthor("Tavisha Kaushik"),
   slugifyAuthor("Sumit Bhatt"),
   slugifyAuthor("Manish Kumar Kushwaha"),
-  slugifyAuthor("Madhavi"),
-  slugifyAuthor("Debadrita Dey"),
-  slugifyAuthor("Yashwardhan"),
   slugifyAuthor("Alisha Chawla")
+];
+
+const PAST_CONTRIBUTORS_ORDER = [
+  slugifyAuthor("Madhavi"),
+  slugifyAuthor("Yashwardhan"),
+  slugifyAuthor("Debadrita Dey")
 ];
 
 const DEFAULT_PROFILE_ORDER = [
   ...ABOUT_VISIBLE_ORDER,
+  ...PAST_CONTRIBUTORS_ORDER,
   slugifyAuthor("The Veritas Bureau"),
   slugifyAuthor("The Veritas Desk")
 ];
@@ -207,6 +211,19 @@ export function collectAuthorProfiles(articles = []) {
 
 export function getFeaturedTeamProfiles() {
   return ABOUT_VISIBLE_ORDER.map((slug) => {
+    const profile = KNOWN_AUTHORS[slug];
+    return profile
+      ? {
+          slug,
+          initials: getAuthorInitials(profile.name),
+          ...profile
+        }
+      : null;
+  }).filter(Boolean);
+}
+
+export function getPastContributorProfiles() {
+  return PAST_CONTRIBUTORS_ORDER.map((slug) => {
     const profile = KNOWN_AUTHORS[slug];
     return profile
       ? {

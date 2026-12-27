@@ -1,8 +1,12 @@
+import { useState } from "react";
 import Layout from "../src/components/Layout";
 import Seo from "../src/components/Seo";
 import { Link } from "../src/lib/router";
 import { API_BASE } from "../src/lib/env";
-import { getFeaturedTeamProfiles } from "../src/content/authors";
+import {
+  getFeaturedTeamProfiles,
+  getPastContributorProfiles
+} from "../src/content/authors";
 
 function TeamAvatar({ profile }) {
   if (profile.image) {
@@ -35,9 +39,14 @@ function StatCard({ label, value, copy }) {
   );
 }
 
-export default function AboutPage({ authors = [], articleCount = 0 }) {
+export default function AboutPage({
+  authors = [],
+  pastContributors = [],
+  articleCount = 0
+}) {
   const leadProfiles = authors.filter((profile) => profile.lead);
   const teamProfiles = authors.filter((profile) => !profile.lead);
+  const [showPastContributors, setShowPastContributors] = useState(false);
 
   return (
     <Layout>
@@ -266,6 +275,97 @@ export default function AboutPage({ authors = [], articleCount = 0 }) {
                 </article>
               ))}
             </div>
+
+            {pastContributors.length > 0 && (
+              <div className="mt-10 rounded-[24px] border border-neutral-800 bg-neutral-950">
+                <button
+                  type="button"
+                  onClick={() => setShowPastContributors((prev) => !prev)}
+                  aria-expanded={showPastContributors}
+                  aria-controls="past-contributors-grid"
+                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left transition hover:bg-white/[0.02]"
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="text-xs uppercase tracking-[0.24em]"
+                      style={{ color: "var(--veritas-red)" }}
+                    >
+                      Alumni
+                    </div>
+                    <h3 className="mt-1 font-serif text-2xl text-white">Past Contributors</h3>
+                    <p className="mt-1 text-sm text-neutral-400">
+                      Writers and correspondents who have previously contributed to The Veritas.
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="hidden rounded-full border border-white/10 px-3 py-1 text-xs uppercase tracking-[0.18em] text-neutral-300 sm:inline-flex">
+                      {pastContributors.length} contributors
+                    </span>
+                    <span
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-sm text-white transition-transform duration-200"
+                      style={{
+                        transform: showPastContributors ? "rotate(180deg)" : "rotate(0deg)"
+                      }}
+                      aria-hidden="true"
+                    >
+                      &#9662;
+                    </span>
+                  </div>
+                </button>
+
+                {showPastContributors && (
+                  <div
+                    id="past-contributors-grid"
+                    className="grid gap-5 border-t border-neutral-800 p-6 md:grid-cols-2 xl:grid-cols-3"
+                  >
+                    {pastContributors.map((profile) => (
+                      <article
+                        key={profile.slug}
+                        className="rounded-[24px] border border-white/10 bg-black/40 p-6"
+                      >
+                        <div className="flex items-start gap-4">
+                          <TeamAvatar profile={profile} />
+                          <div className="min-w-0">
+                            <div className="font-serif text-2xl leading-tight text-white">
+                              {profile.name}
+                            </div>
+                            <div
+                              className="mt-2 text-xs uppercase tracking-[0.22em]"
+                              style={{ color: "var(--veritas-red)" }}
+                            >
+                              {profile.role}
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="mt-5 text-sm leading-7 text-neutral-300">{profile.bio}</p>
+
+                        <div className="mt-6 flex flex-wrap gap-3">
+                          <Link
+                            to={`/authors/${profile.slug}`}
+                            className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-sm text-white transition hover:border-[var(--veritas-red)] hover:text-[var(--veritas-red)]"
+                          >
+                            View Profile
+                          </Link>
+
+                          {profile.linkedin ? (
+                            <a
+                              href={profile.linkedin}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center rounded-full border border-white/10 px-4 py-2 text-sm text-white transition hover:border-[var(--veritas-red)] hover:text-[var(--veritas-red)]"
+                            >
+                              LinkedIn
+                            </a>
+                          ) : null}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         </div>
       </div>
@@ -282,6 +382,7 @@ export async function getStaticProps() {
     return {
       props: {
         authors: getFeaturedTeamProfiles(),
+        pastContributors: getPastContributorProfiles(),
         articleCount
       },
       revalidate: 60
@@ -290,6 +391,7 @@ export async function getStaticProps() {
     return {
       props: {
         authors: getFeaturedTeamProfiles(),
+        pastContributors: getPastContributorProfiles(),
         articleCount: 0
       },
       revalidate: 60

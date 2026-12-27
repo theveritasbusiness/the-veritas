@@ -74,7 +74,7 @@ export async function getStaticProps({ params }) {
   try {
     const isMarkets = category.slug === "markets";
     const [articlesRes, breakingRes, subcategoriesRes, initialMarketsSnapshot] = await Promise.all([
-      fetch(`${API_BASE}/articles?limit=60`),
+      fetch(`${API_BASE}/articles?category=${encodeURIComponent(category.name)}&limit=60`),
       fetch(`${API_BASE}/articles/breaking`),
       fetch(`${API_BASE}/subcategories`),
       isMarkets ? getMarketsSnapshot().catch(() => null) : Promise.resolve(null)

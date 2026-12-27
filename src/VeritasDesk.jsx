@@ -105,7 +105,8 @@ export default function VeritasDesk() {
   const latestStories = articles.slice(0, 8);
   const spotlightStories = articles.slice(0, 4);
   const watchlistStories = articles.slice(4, 10);
-  const breakingBoard = breaking.length ? breaking : latestStories.slice(0, 5);
+  const breakingBoard = (breaking.length ? breaking : latestStories.slice(0, 5)).slice(0, 30);
+  const breakingBoardTotal = breaking.length || latestStories.slice(0, 5).length;
 
   const categoryMatrix = useMemo(() => {
     return articleStats.categories
@@ -253,8 +254,8 @@ export default function VeritasDesk() {
           </div>
         )}
 
-        <section className="mt-5 grid gap-5 xl:grid-cols-[1.08fr,0.92fr]">
-          <div className="space-y-5 min-w-0">
+        <section className="mt-5 grid gap-5 xl:grid-cols-[1.08fr,0.92fr] xl:items-stretch">
+          <div className="flex min-w-0 flex-col gap-5">
             <article className="rounded-[26px] border border-neutral-800 bg-neutral-950 overflow-hidden">
               <div className="grid lg:grid-cols-[1.08fr,0.92fr]">
                 <div className="p-5 sm:p-6 xl:p-7 min-w-0">
@@ -308,8 +309,8 @@ export default function VeritasDesk() {
               </div>
             </article>
 
-            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3">
+            <section className="flex flex-1 flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 shrink-0">
                 <h3 className="font-serif text-2xl">Operations Map</h3>
                 <span
                   className="text-xs uppercase tracking-[0.24em]"
@@ -319,7 +320,7 @@ export default function VeritasDesk() {
                 </span>
               </div>
 
-              <div className="mt-5 grid gap-5 lg:grid-cols-[1.08fr,0.92fr]">
+              <div className="mt-5 grid flex-1 gap-5 lg:grid-cols-[1.08fr,0.92fr]">
                 <div className="relative min-h-[360px] rounded-[24px] border border-neutral-800 overflow-hidden ops-map">
                   <div className="absolute inset-0 ops-grid" />
                   <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(222,2,22,0.08),transparent_55%)]" />
@@ -367,83 +368,11 @@ export default function VeritasDesk() {
                 </div>
               </div>
             </section>
-
-            <div className="grid gap-5 lg:grid-cols-2">
-              <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-serif text-2xl">Live Queue</h3>
-                  <span
-                    className="text-xs uppercase tracking-[0.24em]"
-                    style={{ color: "var(--veritas-red)" }}
-                  >
-                    Updated
-                  </span>
-                </div>
-
-                <div className="mt-5 space-y-4">
-                  {latestStories.map((story, index) => (
-                    <Link
-                      key={story.id}
-                      to={`/article/${story.slug}`}
-                      className="flex items-start gap-4 rounded-xl border border-neutral-800 bg-black/30 px-4 py-4 hover:border-neutral-600 transition-colors"
-                    >
-                      <div
-                        className="text-sm font-semibold shrink-0"
-                        style={{ color: "var(--veritas-red)" }}
-                      >
-                        {String(index + 1).padStart(2, "0")}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm text-neutral-400">{story.category || "Monitor"}</div>
-                        <div className="mt-1 font-medium leading-snug break-words">{story.title}</div>
-                        <div className="mt-2 text-xs text-neutral-500">{getArticleDisplayTime(story)}</div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="font-serif text-2xl">Signal Matrix</h3>
-                  <span
-                    className="text-xs uppercase tracking-[0.24em]"
-                    style={{ color: "var(--veritas-red)" }}
-                  >
-                    Priority
-                  </span>
-                </div>
-
-                <div className="mt-5 grid gap-3">
-                  {categoryMatrix.map((signal) => (
-                    <div
-                      key={signal.label}
-                      className="rounded-xl border border-neutral-800 bg-black/30 px-4 py-4"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div
-                            className="text-[11px] uppercase tracking-[0.2em]"
-                            style={{ color: "var(--veritas-red)" }}
-                          >
-                            {signal.priority}
-                          </div>
-                          <div className="mt-1 text-lg font-semibold">{signal.label}</div>
-                        </div>
-                        <div className="text-3xl font-semibold text-white/90">
-                          {String(signal.count).padStart(2, "0")}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
           </div>
 
-          <aside className="space-y-5 min-w-0">
-            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3">
+          <aside className="flex min-w-0 flex-col gap-5">
+            <section className="flex flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 shrink-0">
                 <h3 className="font-serif text-2xl">Spotlight Stack</h3>
                 <span
                   className="text-xs uppercase tracking-[0.24em]"
@@ -453,7 +382,7 @@ export default function VeritasDesk() {
                 </span>
               </div>
 
-              <div className="mt-5 grid gap-3">
+              <div className="mt-5 grid max-h-[420px] gap-3 overflow-y-auto pr-2 desk-scroll">
                 {spotlightStories.map((story) => (
                   <Link
                     key={story.id}
@@ -477,8 +406,8 @@ export default function VeritasDesk() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3">
+            <section className="flex flex-1 min-h-0 flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 shrink-0">
                 <h3 className="font-serif text-2xl">Watchlist</h3>
                 <span
                   className="text-xs uppercase tracking-[0.24em]"
@@ -488,7 +417,7 @@ export default function VeritasDesk() {
                 </span>
               </div>
 
-              <div className="mt-5 space-y-3">
+              <div className="mt-5 max-h-[340px] flex-1 min-h-0 space-y-3 overflow-y-auto pr-2 desk-scroll">
                 {watchlistStories.map((story) => (
                   <div
                     key={story.id}
@@ -512,28 +441,111 @@ export default function VeritasDesk() {
                 ))}
               </div>
             </section>
-
-            <section className="rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
-              <h3 className="font-serif text-2xl">Breaking Board</h3>
-              <div className="mt-5 space-y-3">
-                {breakingBoard.map((story) => (
-                  <Link
-                    key={story.id}
-                    to={`/article/${story.slug}`}
-                    className="block rounded-xl border border-neutral-800 bg-black/30 px-4 py-4 hover:border-neutral-600 transition-colors"
-                  >
-                    <div
-                      className="text-xs uppercase tracking-[0.22em]"
-                      style={{ color: "var(--veritas-red)" }}
-                    >
-                      Breaking
-                    </div>
-                    <div className="mt-2 font-medium leading-snug break-words">{story.title}</div>
-                  </Link>
-                ))}
-              </div>
-            </section>
           </aside>
+        </section>
+
+        <section className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3 items-stretch">
+          <section className="flex h-[520px] min-w-0 flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3 shrink-0 border-b border-neutral-800/80 pb-4">
+              <h3 className="font-serif text-2xl">Live Queue</h3>
+              <span
+                className="text-xs uppercase tracking-[0.24em] shrink-0"
+                style={{ color: "var(--veritas-red)" }}
+              >
+                {latestStories.length} Updated
+              </span>
+            </div>
+
+            <div className="mt-4 flex-1 min-h-0 space-y-3 overflow-y-auto pr-2 desk-scroll">
+              {latestStories.map((story, index) => (
+                <Link
+                  key={story.id}
+                  to={`/article/${story.slug}`}
+                  className="flex items-start gap-4 rounded-xl border border-neutral-800 bg-black/30 px-4 py-3.5 hover:border-neutral-600 transition-colors"
+                >
+                  <div
+                    className="text-sm font-semibold shrink-0"
+                    style={{ color: "var(--veritas-red)" }}
+                  >
+                    {String(index + 1).padStart(2, "0")}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs uppercase tracking-[0.14em] text-neutral-400">{story.category || "Monitor"}</div>
+                    <div className="mt-1 font-medium leading-snug break-words">{story.title}</div>
+                    <div className="mt-1.5 text-xs text-neutral-500">{getArticleDisplayTime(story)}</div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex h-[520px] min-w-0 flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3 shrink-0 border-b border-neutral-800/80 pb-4">
+              <h3 className="font-serif text-2xl">Signal Matrix</h3>
+              <span
+                className="text-xs uppercase tracking-[0.24em] shrink-0"
+                style={{ color: "var(--veritas-red)" }}
+              >
+                Priority
+              </span>
+            </div>
+
+            <div className="mt-4 flex-1 min-h-0 space-y-3 overflow-y-auto pr-2 desk-scroll">
+              {categoryMatrix.map((signal) => (
+                <div
+                  key={signal.label}
+                  className="rounded-xl border border-neutral-800 bg-black/30 px-4 py-3.5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div
+                        className="text-[11px] uppercase tracking-[0.2em]"
+                        style={{ color: "var(--veritas-red)" }}
+                      >
+                        {signal.priority}
+                      </div>
+                      <div className="mt-1 text-lg font-semibold truncate">{signal.label}</div>
+                    </div>
+                    <div className="text-3xl font-semibold text-white/90 shrink-0">
+                      {String(signal.count).padStart(2, "0")}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex h-[520px] min-w-0 flex-col rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-6 md:col-span-2 lg:col-span-1">
+            <div className="flex items-center justify-between gap-3 shrink-0 border-b border-neutral-800/80 pb-4">
+              <h3 className="font-serif text-2xl">Breaking Board</h3>
+              <span
+                className="text-xs uppercase tracking-[0.24em] shrink-0"
+                style={{ color: "var(--veritas-red)" }}
+              >
+                {breakingBoardTotal > breakingBoard.length
+                  ? `Latest ${breakingBoard.length} of ${breakingBoardTotal}`
+                  : `${breakingBoard.length} Active`}
+              </span>
+            </div>
+
+            <div className="mt-4 flex-1 min-h-0 space-y-3 overflow-y-auto pr-2 desk-scroll">
+              {breakingBoard.map((story) => (
+                <Link
+                  key={story.id}
+                  to={`/article/${story.slug}`}
+                  className="block rounded-xl border border-neutral-800 bg-black/30 px-4 py-3.5 hover:border-neutral-600 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs uppercase tracking-[0.22em]">
+                    <span style={{ color: "var(--veritas-red)" }}>Breaking</span>
+                    <span className="text-[10px] tracking-[0.12em] text-neutral-500">
+                      {getArticleDisplayTime(story)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 font-medium leading-snug break-words">{story.title}</div>
+                </Link>
+              ))}
+            </div>
+          </section>
         </section>
 
         <style>{`
@@ -574,6 +586,29 @@ export default function VeritasDesk() {
   border-radius: 999px;
   background: var(--veritas-red);
   box-shadow: 0 0 0 6px rgba(222, 2, 22, 0.12), 0 0 24px rgba(222, 2, 22, 0.5);
+}
+
+.desk-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(222, 2, 22, 0.45) rgba(255, 255, 255, 0.04);
+}
+
+.desk-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.desk-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 999px;
+}
+
+.desk-scroll::-webkit-scrollbar-thumb {
+  background: rgba(222, 2, 22, 0.45);
+  border-radius: 999px;
+}
+
+.desk-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(222, 2, 22, 0.7);
 }
 
 @keyframes livePulse {

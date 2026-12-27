@@ -8,6 +8,15 @@ const nextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production"
   },
+  async redirects() {
+    return [
+      {
+        source: "/science",
+        destination: "/tech",
+        permanent: true
+      }
+    ];
+  },
   webpack: (config) => {
     config.resolve.alias["react-router-dom"] = path.resolve(
       __dirname,
