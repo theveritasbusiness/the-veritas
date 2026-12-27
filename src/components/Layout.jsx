@@ -210,7 +210,7 @@ export default function Layout({ children }) {
                 <li
                   key={item}
                   className="cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif"
-                  style={{ color: isActive ? "var(--veritas-red)" : undefined }}
+                  style={{ color: item === "Markets" ? "#FFCD1C" : isActive ? "var(--veritas-red)" : undefined }}
                   onClick={() => {
                     if (item === "Home") {
                       navigate("/");
