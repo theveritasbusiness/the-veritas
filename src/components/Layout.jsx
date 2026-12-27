@@ -441,16 +441,6 @@ export default function Layout({ children }) {
               <h3 className="veritas-footer-col-heading">Features</h3>
               <ul className="veritas-footer-links">
                 <li><Link to="/trending" className="veritas-footer-link">The Veritas Desk</Link></li>
-                <li>
-                  <a
-                    href={LIVE_MONITOR_URL}
-                    {...(isExternalLiveUrl ? { target: "_blank", rel: "noreferrer" } : {})}
-                    className="veritas-footer-link veritas-footer-link--live"
-                  >
-                    <span className="veritas-footer-live-dot" aria-hidden="true" />
-                    Live Monitor
-                  </a>
-                </li>
                 <li><Link to="/?search=" className="veritas-footer-link">Search</Link></li>
               </ul>
 
