@@ -522,13 +522,13 @@ export default function Layout({ children }) {
 
       <style>{`
         .veritas-markets-nav {
-          outline: 1px solid #FFCD1C;
-          outline-offset: 5px;
+          background-color: #FFCD1C;
+          box-shadow: 0 0 0 5px #FFCD1C;
           transition: transform 150ms ease, box-shadow 150ms ease;
         }
         .veritas-markets-nav:hover {
           transform: translateY(-1px) scale(1.03);
-          box-shadow: 0 0 10px rgba(255, 205, 28, 0.2);
+          box-shadow: 0 0 0 5px #FFCD1C, 0 0 10px 5px rgba(255, 205, 28, 0.2);
         }
         @media (prefers-reduced-motion: reduce) {
           .veritas-markets-nav:hover { transform: none; }
