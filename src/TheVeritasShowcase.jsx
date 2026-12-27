@@ -64,16 +64,20 @@ function EditorialBadge({ className = "" }) {
   );
 }
 
+const EMPTY_LIST = [];
+
 // Catches image load errors even when an SSR <img> fails before React hydrates.
 function ResilientImg({ src, onFail, ...props }) {
   const imgRef = useRef(null);
+  const onFailRef = useRef(onFail);
+  onFailRef.current = onFail;
 
   useEffect(() => {
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth === 0) {
-      onFail?.();
+      onFailRef.current?.();
     }
-  }, [src, onFail]);
+  }, [src]);
 
   return <img ref={imgRef} src={src} onError={onFail} {...props} />;
 }
@@ -151,11 +155,11 @@ function getHeroHeadlineClass(title = "") {
 }
 
 export default function TheVeritasShowcase({
-  initialArticles = [],
-  initialBreaking = [],
-  initialSubcategories = [],
-  initialShorts = [],
-  initialOriginals = [],
+  initialArticles = EMPTY_LIST,
+  initialBreaking = EMPTY_LIST,
+  initialSubcategories = EMPTY_LIST,
+  initialShorts = EMPTY_LIST,
+  initialOriginals = EMPTY_LIST,
   initialLoadError = "",
   forcedCategory = "",
   pageTitle = HOME_TITLE,
