@@ -32,6 +32,7 @@ export default function Layout({ children }) {
   const desktopSearchInputRef = useRef(null);
   const mobileSearchInputRef = useRef(null);
   const isExternalLiveUrl = /^https?:\/\//i.test(LIVE_MONITOR_URL);
+  const isHomeRoute = location.pathname === "/";
   const isTrendingRoute = location.pathname === "/trending";
   const isOriginalsRoute = location.pathname === "/originals";
 
@@ -119,14 +120,16 @@ export default function Layout({ children }) {
                 <i className="fa fa-search" />
               </form>
 
-              <a
-                {...liveButtonProps}
-                className="live-cta"
-                aria-label="Open The Veritas Monitor live dashboard"
-              >
-                <span className="live-cta-dot" aria-hidden="true" />
-                <span className="live-cta-text">LIVE</span>
-              </a>
+              {!isHomeRoute && (
+                <a
+                  {...liveButtonProps}
+                  className="live-cta"
+                  aria-label="Open The Veritas Monitor live dashboard"
+                >
+                  <span className="live-cta-dot" aria-hidden="true" />
+                  <span className="live-cta-text">LIVE</span>
+                </a>
+              )}
             </div>
           </div>
 
@@ -160,14 +163,16 @@ export default function Layout({ children }) {
                 <i className="fa fa-search" />
               </form>
 
-              <a
-                {...liveButtonProps}
-                className="live-cta"
-                aria-label="Open The Veritas Monitor live dashboard"
-              >
-                <span className="live-cta-dot" aria-hidden="true" />
-                <span className="live-cta-text">LIVE</span>
-              </a>
+              {!isHomeRoute && (
+                <a
+                  {...liveButtonProps}
+                  className="live-cta"
+                  aria-label="Open The Veritas Monitor live dashboard"
+                >
+                  <span className="live-cta-dot" aria-hidden="true" />
+                  <span className="live-cta-text">LIVE</span>
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -205,7 +210,7 @@ export default function Layout({ children }) {
                 <li
                   key={item}
                   className="cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif"
-                  style={{ color: isActive ? "var(--veritas-red)" : undefined }}
+                  style={{ color: item === "Markets" ? "#FFCD1C" : isActive ? "var(--veritas-red)" : undefined }}
                   onClick={() => {
                     if (item === "Home") {
                       navigate("/");

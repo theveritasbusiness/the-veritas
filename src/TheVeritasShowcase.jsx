@@ -163,6 +163,7 @@ export default function TheVeritasShowcase({
 
   const searchQuery = searchParams.get("search") || "";
   const selectedCategory = forcedCategory || searchParams.get("category");
+  const showMarketsWidgets = !selectedCategory || selectedCategory === "Home";
   const selectedSubcategory = searchParams.get("subcategory") || "";
   const isFilteredHomeView =
     !forcedCategory &&
@@ -440,7 +441,7 @@ export default function TheVeritasShowcase({
         </Head>
       ) : null}
 
-      <DeferredMarketTickerTape />
+      {showMarketsWidgets && <DeferredMarketTickerTape />}
 
       {/* ── HERO SLIDER (At the Top) ── */}
       {heroArticle && (
@@ -751,9 +752,11 @@ export default function TheVeritasShowcase({
       )}
 
       {/* ── SECTION 2: MARKETS ACTION ── */}
-      <DeferredSection minHeightClass="min-h-[520px]">
-        <DeferredMarketsSection />
-      </DeferredSection>
+      {showMarketsWidgets && (
+        <DeferredSection minHeightClass="min-h-[520px]">
+          <DeferredMarketsSection />
+        </DeferredSection>
+      )}
 
       {/* ── SECTION: Top Market News ── */}
       {homeMarketArticles.length > 0 && (
