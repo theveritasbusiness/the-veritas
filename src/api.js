@@ -102,8 +102,9 @@ export async function fetchJson(path, options = {}, retries = 2) {
   throw lastError || new Error("Request failed");
 }
 
-export async function fetchArticles({ fresh = false, limit } = {}) {
+export async function fetchArticles({ fresh = false, limit, category } = {}) {
   const params = new URLSearchParams();
+  if (category) params.set("category", String(category));
   if (limit) params.set("limit", String(limit));
   if (fresh) params.set("ts", String(Date.now()));
   const path = `/articles${params.size ? `?${params.toString()}` : ""}`;
@@ -111,7 +112,9 @@ export async function fetchArticles({ fresh = false, limit } = {}) {
     cache: "no-store",
     headers: { "Cache-Control": "no-cache" }
   } : {});
-  writeCache(ARTICLES_CACHE_KEY, data);
+  if (!category && !limit) {
+    writeCache(ARTICLES_CACHE_KEY, data);
+  }
   return data;
 }
 

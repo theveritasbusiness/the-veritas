@@ -64,6 +64,20 @@ function EditorialBadge({ className = "" }) {
   );
 }
 
+// Catches image load errors even when an SSR <img> fails before React hydrates.
+function ResilientImg({ src, onFail, ...props }) {
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0) {
+      onFail?.();
+    }
+  }, [src, onFail]);
+
+  return <img ref={imgRef} src={src} onError={onFail} {...props} />;
+}
+
 function LiveBadge({ className = "" }) {
   return (
     <span
@@ -158,8 +172,16 @@ export default function TheVeritasShowcase({
   const [loadError, setLoadError] = useState(initialLoadError);
   const [activeIndex, setActiveIndex] = useState(1);
   const [isTransitioning, setIsTransitioning] = useState(true);
+  const [failedImages, setFailedImages] = useState(() => ({}));
   const [searchParams] = useSearchParams();
   const touchStartX = useRef(null);
+
+  const markImageFailed = (url) => {
+    if (!url) return;
+    setFailedImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
+
+  const isImageUsable = (url) => Boolean(url && !failedImages[url]);
 
   const searchQuery = searchParams.get("search") || "";
   const selectedCategory = forcedCategory || searchParams.get("category");
@@ -244,6 +266,10 @@ export default function TheVeritasShowcase({
     return filtered;
   }, [finalArticles, heroSlides, heroArticle]);
 
+  const latestLargeArticles = useMemo(() => gridArticles.slice(5, 7), [gridArticles]);
+  const latestSmallArticles = useMemo(() => gridArticles.slice(7, 10), [gridArticles]);
+  const hasLatestNews = latestLargeArticles.length > 0 || latestSmallArticles.length > 0;
+
   const moreTopStoriesData = useMemo(() => {
     const consumedSlugs = new Set();
 
@@ -311,33 +337,63 @@ export default function TheVeritasShowcase({
   }, [articles, shouldShowSubcategorySections, subcategories]);
 
   useEffect(() => {
-    async function loadData() {
-      const cachedArticles = loadCachedArticles();
-      const cachedBreaking = loadCachedBreaking();
+    setArticles(Array.isArray(initialArticles) ? initialArticles : []);
+    setBreaking(Array.isArray(initialBreaking) ? initialBreaking : []);
+    setSubcategories(Array.isArray(initialSubcategories) ? initialSubcategories : []);
+    setShorts(Array.isArray(initialShorts) ? initialShorts : []);
+    setLoadError(initialLoadError);
+    setLoading(
+      (Array.isArray(initialArticles) ? initialArticles.length : 0) === 0 &&
+        (Array.isArray(initialBreaking) ? initialBreaking.length : 0) === 0 &&
+        !initialLoadError
+    );
+  }, [
+    forcedCategory,
+    initialArticles,
+    initialBreaking,
+    initialSubcategories,
+    initialShorts,
+    initialLoadError
+  ]);
 
-      if (cachedArticles.length > 0) setArticles(cachedArticles);
-      if (cachedBreaking.length > 0) setBreaking(cachedBreaking);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadData() {
+      if (!forcedCategory) {
+        const cachedArticles = loadCachedArticles();
+        const cachedBreaking = loadCachedBreaking();
+
+        if (cachedArticles.length > 0) setArticles(cachedArticles);
+        if (cachedBreaking.length > 0) setBreaking(cachedBreaking);
+      }
 
       try {
-        if (articles.length === 0 && breaking.length === 0) setLoading(true);
+        if (initialArticles.length === 0 && initialBreaking.length === 0) setLoading(true);
         const [allArticles, breakingArticles] = await Promise.all([
-          fetchArticles(),
+          forcedCategory
+            ? fetchArticles({ category: forcedCategory, limit: 60 })
+            : fetchArticles({ limit: 60 }),
           fetchBreaking()
         ]);
         const [subcategoryData, shortData] = await Promise.all([
           fetchSubcategories().catch(() => []),
-          fetchShorts().catch(() => [])
+          forcedCategory ? Promise.resolve([]) : fetchShorts().catch(() => [])
         ]);
+        if (cancelled) return;
         setArticles(Array.isArray(allArticles) ? allArticles : []);
         setBreaking(breakingArticles);
         setSubcategories(Array.isArray(subcategoryData) ? subcategoryData : []);
-        setShorts(Array.isArray(shortData) ? shortData : []);
+        if (!forcedCategory) {
+          setShorts(Array.isArray(shortData) ? shortData : []);
+        }
         setLoadError("");
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to load articles:", err);
         setLoadError(err.message || "Failed to load articles.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
@@ -346,30 +402,57 @@ export default function TheVeritasShowcase({
     } else {
       setLoading(false);
     }
-  }, [initialArticles.length, initialBreaking.length, initialSubcategories.length, initialShorts.length, initialLoadError]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    forcedCategory,
+    initialArticles.length,
+    initialBreaking.length,
+    initialSubcategories.length,
+    initialShorts.length,
+    initialLoadError
+  ]);
+
+  const hasMultipleSlides = heroSlides.length > 1;
 
   const extendedSlides = useMemo(() => {
-    if (heroSlides.length <= 1) return heroSlides;
+    if (!hasMultipleSlides) return heroSlides;
     return [
       heroSlides[heroSlides.length - 1],
       ...heroSlides,
       heroSlides[0]
     ];
-  }, [heroSlides]);
+  }, [hasMultipleSlides, heroSlides]);
+
+  const effectiveActiveIndex = hasMultipleSlides
+    ? Math.min(Math.max(activeIndex, 0), extendedSlides.length - 1)
+    : 0;
 
   useEffect(() => {
+    const targetIndex = hasMultipleSlides ? 1 : 0;
+    setIsTransitioning(false);
+    setActiveIndex(targetIndex);
+  }, [forcedCategory, hasMultipleSlides, heroSlides.length]);
+
+  useEffect(() => {
+    if (!hasMultipleSlides) {
+      if (activeIndex !== 0) setActiveIndex(0);
+      return;
+    }
     if (activeIndex > extendedSlides.length - 1) {
       setActiveIndex(1);
     }
-  }, [activeIndex, extendedSlides.length]);
+  }, [activeIndex, extendedSlides.length, hasMultipleSlides]);
 
   useEffect(() => {
-    if (heroSlides.length <= 1) return undefined;
+    if (!hasMultipleSlides) return undefined;
     const intervalId = window.setInterval(() => {
       setActiveIndex((prev) => prev + 1);
     }, 6500);
     return () => window.clearInterval(intervalId);
-  }, [heroSlides.length]);
+  }, [hasMultipleSlides]);
 
   useEffect(() => {
     if (!isTransitioning) {
@@ -379,6 +462,7 @@ export default function TheVeritasShowcase({
   }, [isTransitioning]);
 
   const handleTransitionEnd = () => {
+    if (!hasMultipleSlides) return;
     if (activeIndex === 0) {
       setIsTransitioning(false);
       setActiveIndex(heroSlides.length);
@@ -389,19 +473,19 @@ export default function TheVeritasShowcase({
   };
 
   const handlePrev = () => {
-    if (activeIndex <= 0) return;
+    if (!hasMultipleSlides || activeIndex <= 0) return;
     setIsTransitioning(true);
     setActiveIndex((prev) => prev - 1);
   };
 
   const handleNext = () => {
-    if (activeIndex >= heroSlides.length + 1) return;
+    if (!hasMultipleSlides || activeIndex >= heroSlides.length + 1) return;
     setIsTransitioning(true);
     setActiveIndex((prev) => prev + 1);
   };
 
   function goToHeroSlide(index) {
-    if (heroSlides.length === 0) return;
+    if (!hasMultipleSlides || heroSlides.length === 0) return;
     setIsTransitioning(true);
     setActiveIndex(index + 1);
   }
@@ -429,13 +513,13 @@ export default function TheVeritasShowcase({
       <Seo
         title={pageTitle}
         description={pageDescription}
-        path="/"
+        path={forcedCategory ? getCategoryPath(forcedCategory) : "/"}
         canonical={pageCanonical}
         robots={isFilteredHomeView ? "noindex,follow" : "index,follow"}
         absoluteTitle
       />
 
-      {heroArticle && heroArticle.hero_image ? (
+      {heroArticle && isImageUsable(heroArticle.hero_image) ? (
         <Head>
           <link rel="preload" as="image" href={getHeroImageUrl(heroArticle.hero_image, heroArticle.hero_focus)} />
         </Head>
@@ -450,8 +534,8 @@ export default function TheVeritasShowcase({
             <div
               className="absolute inset-0 flex w-full h-full"
               style={{
-                transform: `translate3d(-${activeIndex * 100}%, 0, 0)`,
-                transition: isTransitioning ? "transform 700ms cubic-bezier(0.25, 1, 0.5, 1)" : "none"
+                transform: `translate3d(-${effectiveActiveIndex * 100}%, 0, 0)`,
+                transition: hasMultipleSlides && isTransitioning ? "transform 700ms cubic-bezier(0.25, 1, 0.5, 1)" : "none"
               }}
               onTransitionEnd={handleTransitionEnd}
             >
@@ -461,24 +545,26 @@ export default function TheVeritasShowcase({
                   className="relative h-full w-full flex-shrink-0 cursor-pointer"
                 >
                   <Link to={`/article/${slide.slug}`} className="block h-full w-full relative">
-                    {slide.hero_image ? (
+                    {isImageUsable(slide.hero_image) ? (
                       <>
-                        <img
+                        <ResilientImg
                           src={getHeroImageUrl(slide.hero_image, slide.hero_focus)}
                           alt=""
                           aria-hidden="true"
                           className="absolute inset-0 h-full w-full object-cover blur-sm opacity-45"
                           style={getImagePresentation(slide.hero_focus, slide.hero_crop)}
-                          loading={index === 1 ? "eager" : "lazy"}
+                          loading={index === (hasMultipleSlides ? 1 : 0) ? "eager" : "lazy"}
                           decoding="async"
+                          onFail={() => markImageFailed(slide.hero_image)}
                         />
-                        <img
+                        <ResilientImg
                           src={getHeroImageUrl(slide.hero_image, slide.hero_focus)}
                           alt={slide.title || "Top story"}
                           className="absolute inset-0 h-full w-full object-contain"
                           style={getImagePresentation(slide.hero_focus, slide.hero_crop)}
-                          loading={index === 1 ? "eager" : "lazy"}
+                          loading={index === (hasMultipleSlides ? 1 : 0) ? "eager" : "lazy"}
                           decoding="async"
+                          onFail={() => markImageFailed(slide.hero_image)}
                         />
                       </>
                     ) : (
@@ -559,168 +645,347 @@ export default function TheVeritasShowcase({
       {/* ── SECTION 1: 3-Column Grid below Hero Slider ── */}
       {gridArticles.length > 0 && (
         <section className="mx-auto mt-6 max-w-7xl px-3 sm:mt-8 sm:px-4">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr_1fr]">
+          {gridArticles.length >= 5 ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr_1fr]">
 
-            {/* Left Column — 2 side articles */}
-            <div className="order-2 grid grid-cols-2 gap-4 lg:order-1 lg:grid-cols-1">
-              {gridArticles.slice(1, 3).map((article) => (
-                <Link
-                  key={article.id}
-                  to={`/article/${article.slug}`}
-                  className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
-                >
-                  <div className="relative h-32 flex-shrink-0 overflow-hidden sm:h-36 lg:h-40">
-                    {article.hero_image ? (
-                      <img
-                        src={getCardImageUrl(article.hero_image, article.hero_focus)}
-                        alt={article.title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        style={getImagePresentation(article.hero_focus, article.hero_crop)}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-neutral-950 text-[10px] uppercase tracking-widest text-neutral-600">
-                        No image
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-3">
-                    <div>
-                      <div
-                        className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-                        style={{ color: "var(--veritas-red)" }}
-                      >
-                        {article.category?.toUpperCase()}
-                      </div>
-                      {article.is_live ? <LiveBadge className="mt-2" /> : null}
-                      <h3
-                        className="mt-1.5 text-sm font-bold leading-snug group-hover:underline sm:text-[0.95rem]"
-                        style={{
-                          display: "-webkit-box",
-                          WebkitLineClamp: 3,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden"
-                        }}
-                      >
-                        {article.title}
-                      </h3>
+              {/* Left Column — 2 side articles */}
+              <div className="order-2 grid grid-cols-2 gap-4 lg:order-1 lg:grid-cols-1">
+                {gridArticles.slice(1, 3).map((article) => (
+                  <Link
+                    key={article.id || article.slug}
+                    to={`/article/${article.slug}`}
+                    className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                  >
+                    <div className="relative h-32 flex-shrink-0 overflow-hidden sm:h-36 lg:h-40">
+                      {isImageUsable(article.hero_image) ? (
+                        <ResilientImg
+                          src={getCardImageUrl(article.hero_image, article.hero_focus)}
+                          alt={article.title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                          loading="lazy"
+                          decoding="async"
+                          onFail={() => markImageFailed(article.hero_image)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500">
+                          The Veritas
+                        </div>
+                      )}
                     </div>
-                    <span className="mt-2 text-[10.5px] text-neutral-500">
-                      {getArticleDisplayTime(article)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                    <div className="flex flex-1 flex-col justify-between p-3">
+                      <div>
+                        <div
+                          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                          style={{ color: "var(--veritas-red)" }}
+                        >
+                          {article.category?.toUpperCase()}
+                        </div>
+                        {article.is_live ? <LiveBadge className="mt-2" /> : null}
+                        <h3
+                          className="mt-1.5 text-sm font-bold leading-snug group-hover:underline sm:text-[0.95rem]"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}
+                        >
+                          {article.title}
+                        </h3>
+                      </div>
+                      <span className="mt-2 text-[10.5px] text-neutral-500">
+                        {getArticleDisplayTime(article)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Center — 1 Main article */}
+              <div className="order-1 lg:order-2">
+                {gridArticles[0] && (
+                  <Link
+                    to={`/article/${gridArticles[0].slug}`}
+                    className="group flex h-full flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                  >
+                    <div className="relative h-60 flex-shrink-0 overflow-hidden sm:h-72 lg:h-[320px]">
+                      {isImageUsable(gridArticles[0].hero_image) ? (
+                        <ResilientImg
+                          src={getHeroImageUrl(gridArticles[0].hero_image, gridArticles[0].hero_focus)}
+                          alt={gridArticles[0].title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={getImagePresentation(gridArticles[0].hero_focus, gridArticles[0].hero_crop)}
+                          loading="lazy"
+                          decoding="async"
+                          onFail={() => markImageFailed(gridArticles[0].hero_image)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-xs uppercase tracking-[0.25em] text-neutral-500">
+                          The Veritas
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+                      <div>
+                        <div
+                          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                          style={{ color: "var(--veritas-red)" }}
+                        >
+                          {gridArticles[0].category?.toUpperCase()}
+                        </div>
+                        <h2 className="mt-2 font-serif text-xl font-bold leading-snug group-hover:underline sm:text-2xl text-white">
+                          {gridArticles[0].title}
+                        </h2>
+                        <p
+                          className="mt-2 text-sm leading-relaxed text-neutral-400"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}
+                        >
+                          {gridArticles[0].subheadline || gridArticles[0].paragraphs?.[0]?.slice(0, 140)}
+                        </p>
+                      </div>
+                      <span className="mt-3 text-xs text-neutral-500">
+                        {getArticleDisplayTime(gridArticles[0])}
+                      </span>
+                    </div>
+                  </Link>
+                )}
+              </div>
+
+              {/* Right Column — 2 side articles */}
+              <div className="order-3 grid grid-cols-2 gap-4 lg:grid-cols-1">
+                {gridArticles.slice(3, 5).map((article) => (
+                  <Link
+                    key={article.id || article.slug}
+                    to={`/article/${article.slug}`}
+                    className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                  >
+                    <div className="relative h-32 flex-shrink-0 overflow-hidden sm:h-36 lg:h-40">
+                      {isImageUsable(article.hero_image) ? (
+                        <ResilientImg
+                          src={getCardImageUrl(article.hero_image, article.hero_focus)}
+                          alt={article.title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                          loading="lazy"
+                          decoding="async"
+                          onFail={() => markImageFailed(article.hero_image)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500">
+                          The Veritas
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-3">
+                      <div>
+                        <div
+                          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                          style={{ color: "var(--veritas-red)" }}
+                        >
+                          {article.category?.toUpperCase()}
+                        </div>
+                        <h3
+                          className="mt-1.5 text-sm font-bold leading-snug group-hover:underline sm:text-[0.95rem]"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}
+                        >
+                          {article.title}
+                        </h3>
+                      </div>
+                      <span className="mt-2 text-[10.5px] text-neutral-500">
+                        {getArticleDisplayTime(article)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
             </div>
-
-            {/* Center — 1 Main article */}
-            <div className="order-1 lg:order-2">
-              {gridArticles[0] && (
-                <Link
-                  to={`/article/${gridArticles[0].slug}`}
-                  className="group flex h-full flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
-                >
-                  <div className="relative h-60 flex-shrink-0 overflow-hidden sm:h-72 lg:h-[320px]">
-                    {gridArticles[0].hero_image ? (
-                      <img
-                        src={getHeroImageUrl(gridArticles[0].hero_image, gridArticles[0].hero_focus)}
-                        alt={gridArticles[0].title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        style={getImagePresentation(gridArticles[0].hero_focus, gridArticles[0].hero_crop)}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-neutral-950 text-[10px] uppercase tracking-widest text-neutral-600">
-                        No image
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
-                    <div>
-                      <div
-                        className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-                        style={{ color: "var(--veritas-red)" }}
-                      >
-                        {gridArticles[0].category?.toUpperCase()}
-                      </div>
-                      <h2 className="mt-2 font-serif text-xl font-bold leading-snug group-hover:underline sm:text-2xl text-white">
-                        {gridArticles[0].title}
-                      </h2>
-                      <p
-                        className="mt-2 text-sm leading-relaxed text-neutral-400"
-                        style={{
-                          display: "-webkit-box",
-                          WebkitLineClamp: 3,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden"
-                        }}
-                      >
-                        {gridArticles[0].subheadline || gridArticles[0].paragraphs?.[0]?.slice(0, 140)}
-                      </p>
+          ) : (
+            <div
+              className={`grid grid-cols-1 gap-4 ${
+                gridArticles.length === 1
+                  ? ""
+                  : gridArticles.length === 2
+                    ? "md:grid-cols-2"
+                    : gridArticles.length === 3
+                      ? "lg:grid-cols-[2fr_1fr]"
+                      : "sm:grid-cols-2 lg:grid-cols-4"
+              }`}
+            >
+              {gridArticles.length === 3 ? (
+                <>
+                  <Link
+                    to={`/article/${gridArticles[0].slug}`}
+                    className="group flex h-full flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                  >
+                    <div className="relative h-60 flex-shrink-0 overflow-hidden sm:h-72 lg:h-[320px]">
+                      {isImageUsable(gridArticles[0].hero_image) ? (
+                        <ResilientImg
+                          src={getHeroImageUrl(gridArticles[0].hero_image, gridArticles[0].hero_focus)}
+                          alt={gridArticles[0].title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={getImagePresentation(gridArticles[0].hero_focus, gridArticles[0].hero_crop)}
+                          loading="lazy"
+                          decoding="async"
+                          onFail={() => markImageFailed(gridArticles[0].hero_image)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-xs uppercase tracking-[0.25em] text-neutral-500">
+                          The Veritas
+                        </div>
+                      )}
                     </div>
-                    <span className="mt-3 text-xs text-neutral-500">
-                      {getArticleDisplayTime(gridArticles[0])}
-                    </span>
+                    <div className="flex flex-1 flex-col justify-between p-4 sm:p-5">
+                      <div>
+                        <div
+                          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                          style={{ color: "var(--veritas-red)" }}
+                        >
+                          {gridArticles[0].category?.toUpperCase()}
+                        </div>
+                        <h2 className="mt-2 font-serif text-xl font-bold leading-snug group-hover:underline sm:text-2xl text-white">
+                          {gridArticles[0].title}
+                        </h2>
+                        <p
+                          className="mt-2 text-sm leading-relaxed text-neutral-400"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}
+                        >
+                          {gridArticles[0].subheadline || gridArticles[0].paragraphs?.[0]?.slice(0, 140)}
+                        </p>
+                      </div>
+                      <span className="mt-3 text-xs text-neutral-500">
+                        {getArticleDisplayTime(gridArticles[0])}
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1">
+                    {gridArticles.slice(1, 3).map((article) => (
+                      <Link
+                        key={article.id || article.slug}
+                        to={`/article/${article.slug}`}
+                        className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                      >
+                        <div className="relative h-36 flex-shrink-0 overflow-hidden lg:h-40">
+                          {isImageUsable(article.hero_image) ? (
+                            <img
+                              src={getCardImageUrl(article.hero_image, article.hero_focus)}
+                              alt={article.title}
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                              loading="lazy"
+                              decoding="async"
+                              onError={() => markImageFailed(article.hero_image)}
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500">
+                              The Veritas
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-1 flex-col justify-between p-3">
+                          <div>
+                            <div
+                              className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                              style={{ color: "var(--veritas-red)" }}
+                            >
+                              {article.category?.toUpperCase()}
+                            </div>
+                            {article.is_live ? <LiveBadge className="mt-2" /> : null}
+                            <h3
+                              className="mt-1.5 text-sm font-bold leading-snug group-hover:underline sm:text-[0.95rem]"
+                              style={{
+                                display: "-webkit-box",
+                                WebkitLineClamp: 3,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden"
+                              }}
+                            >
+                              {article.title}
+                            </h3>
+                          </div>
+                          <span className="mt-2 text-[10.5px] text-neutral-500">
+                            {getArticleDisplayTime(article)}
+                          </span>
+                        </div>
+                      </Link>
+                    ))}
                   </div>
-                </Link>
+                </>
+              ) : (
+                gridArticles.slice(0, 4).map((article) => (
+                  <Link
+                    key={article.id || article.slug}
+                    to={`/article/${article.slug}`}
+                    className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                  >
+                    <div className={`relative flex-shrink-0 overflow-hidden ${gridArticles.length === 1 ? "h-60 sm:h-72" : "h-44"}`}>
+                      {isImageUsable(article.hero_image) ? (
+                        <ResilientImg
+                          src={getCardImageUrl(article.hero_image, article.hero_focus)}
+                          alt={article.title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                          loading="lazy"
+                          decoding="async"
+                          onFail={() => markImageFailed(article.hero_image)}
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500">
+                          The Veritas
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <div
+                          className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                          style={{ color: "var(--veritas-red)" }}
+                        >
+                          {article.category?.toUpperCase()}
+                        </div>
+                        {article.is_live ? <LiveBadge className="mt-2" /> : null}
+                        <h3 className={`mt-1.5 font-bold leading-snug group-hover:underline ${gridArticles.length === 1 ? "font-serif text-xl sm:text-2xl" : "text-sm sm:text-[0.95rem]"}`}>
+                          {article.title}
+                        </h3>
+                        {gridArticles.length <= 2 ? (
+                          <p
+                            className="mt-2 text-sm leading-relaxed text-neutral-400"
+                            style={{
+                              display: "-webkit-box",
+                              WebkitLineClamp: 3,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden"
+                            }}
+                          >
+                            {article.subheadline || article.paragraphs?.[0]?.slice(0, 140)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <span className="mt-2 text-xs text-neutral-500">
+                        {getArticleDisplayTime(article)}
+                      </span>
+                    </div>
+                  </Link>
+                ))
               )}
             </div>
-
-            {/* Right Column — 2 side articles */}
-            <div className="order-3 grid grid-cols-2 gap-4 lg:grid-cols-1">
-              {gridArticles.slice(3, 5).map((article) => (
-                <Link
-                  key={article.id}
-                  to={`/article/${article.slug}`}
-                  className="group flex flex-col overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
-                >
-                  <div className="relative h-32 flex-shrink-0 overflow-hidden sm:h-36 lg:h-40">
-                    {article.hero_image ? (
-                      <img
-                        src={getCardImageUrl(article.hero_image, article.hero_focus)}
-                        alt={article.title}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        style={getImagePresentation(article.hero_focus, article.hero_crop)}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-neutral-950 text-[10px] uppercase tracking-widest text-neutral-600">
-                        No image
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex flex-1 flex-col justify-between p-3">
-                    <div>
-                      <div
-                        className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-                        style={{ color: "var(--veritas-red)" }}
-                      >
-                        {article.category?.toUpperCase()}
-                      </div>
-                      <h3
-                        className="mt-1.5 text-sm font-bold leading-snug group-hover:underline sm:text-[0.95rem]"
-                        style={{
-                          display: "-webkit-box",
-                          WebkitLineClamp: 3,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden"
-                        }}
-                      >
-                        {article.title}
-                      </h3>
-                    </div>
-                    <span className="mt-2 text-[10.5px] text-neutral-500">
-                      {getArticleDisplayTime(article)}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-
-          </div>
+          )}
         </section>
       )}
 
@@ -752,7 +1017,7 @@ export default function TheVeritasShowcase({
       )}
 
       {/* ── SECTION 2: MARKETS ACTION ── */}
-      {showMarketsWidgets && (
+      {showMarketsWidgets && !isFilteredHomeView && (
         <DeferredSection minHeightClass="min-h-[520px]">
           <DeferredMarketsSection />
         </DeferredSection>
@@ -779,13 +1044,14 @@ export default function TheVeritasShowcase({
                 to={`/article/${homeMarketArticles[0].slug}`}
                 className="group relative block min-h-[280px] overflow-hidden rounded-md bg-neutral-900 sm:min-h-[360px] lg:min-h-[420px]"
               >
-                {homeMarketArticles[0].hero_image ? (
-                  <img
+                {isImageUsable(homeMarketArticles[0].hero_image) ? (
+                  <ResilientImg
                     src={getHeroImageUrl(homeMarketArticles[0].hero_image, homeMarketArticles[0].hero_focus)}
                     alt={homeMarketArticles[0].title}
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                     loading="lazy"
                     style={getImagePresentation(homeMarketArticles[0].hero_focus, homeMarketArticles[0].hero_crop)}
+                    onFail={() => markImageFailed(homeMarketArticles[0].hero_image)}
                   />
                 ) : (
                   <div className="absolute inset-0 bg-gradient-to-br from-neutral-800 via-neutral-900 to-black" />
@@ -960,7 +1226,7 @@ export default function TheVeritasShowcase({
       )}
 
       {/* ── SECTION 2: Latest News ── */}
-      {finalArticles.length > 0 && (
+      {hasLatestNews && (
         <section className="mx-auto max-w-7xl px-3 py-8 sm:px-4 sm:py-10">
           <div className="mb-6 flex items-center gap-4">
             <div className="h-px flex-1 bg-gradient-to-r from-transparent via-neutral-700 to-transparent" />
@@ -970,103 +1236,125 @@ export default function TheVeritasShowcase({
             <div className="h-px flex-1 bg-gradient-to-r from-transparent via-neutral-700 to-transparent" />
           </div>
 
-          {/* 2 large main articles */}
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
-            {gridArticles.slice(5, 7).map((article) => (
-              <Link
-                key={article.id}
-                to={`/article/${article.slug}`}
-                className="group overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
-              >
-                <div className="relative h-52 overflow-hidden sm:h-64">
-                  {article.hero_image ? (
-                    <img
-                      src={getHeroImageUrl(article.hero_image, article.hero_focus)}
-                      alt={article.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      style={getImagePresentation(article.hero_focus, article.hero_crop)}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : null}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                </div>
-                <div className="p-4 sm:p-5">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-[0.22em]"
-                    style={{ color: "var(--veritas-red)" }}
-                  >
-                    {article.category?.toUpperCase()}
+          {/* Large main articles */}
+          {latestLargeArticles.length > 0 && (
+            <div className={`grid grid-cols-1 gap-4 sm:gap-5 ${latestLargeArticles.length === 1 ? "" : "md:grid-cols-2"}`}>
+              {latestLargeArticles.map((article) => (
+                <Link
+                  key={article.id || article.slug}
+                  to={`/article/${article.slug}`}
+                  className="group overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                >
+                  <div className="relative h-52 overflow-hidden sm:h-64">
+                    {isImageUsable(article.hero_image) ? (
+                      <ResilientImg
+                        src={getHeroImageUrl(article.hero_image, article.hero_focus)}
+                        alt={article.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                        loading="lazy"
+                        decoding="async"
+                        onFail={() => markImageFailed(article.hero_image)}
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-xs uppercase tracking-[0.25em] text-neutral-500">
+                        The Veritas
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                   </div>
-                  {article.is_live ? <LiveBadge className="mt-2" /> : null}
-                  <h3 className="mt-2 font-serif text-xl font-bold leading-snug group-hover:underline sm:text-2xl text-white">
-                    {article.title}
-                  </h3>
-                  <p
-                    className="mt-2 text-sm leading-relaxed text-neutral-400"
-                    style={{
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden"
-                    }}
-                  >
-                    {article.subheadline || article.paragraphs?.[0]?.slice(0, 150)}
-                  </p>
-                  <span className="mt-3 inline-block text-xs text-neutral-500">
-                    {getArticleDisplayTime(article)}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+                  <div className="p-4 sm:p-5">
+                    <div
+                      className="text-[11px] font-semibold uppercase tracking-[0.22em]"
+                      style={{ color: "var(--veritas-red)" }}
+                    >
+                      {article.category?.toUpperCase()}
+                    </div>
+                    {article.is_live ? <LiveBadge className="mt-2" /> : null}
+                    <h3 className="mt-2 font-serif text-xl font-bold leading-snug group-hover:underline sm:text-2xl text-white">
+                      {article.title}
+                    </h3>
+                    <p
+                      className="mt-2 text-sm leading-relaxed text-neutral-400"
+                      style={{
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden"
+                      }}
+                    >
+                      {article.subheadline || article.paragraphs?.[0]?.slice(0, 150)}
+                    </p>
+                    <span className="mt-3 inline-block text-xs text-neutral-500">
+                      {getArticleDisplayTime(article)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
 
-          {/* 3 smaller articles */}
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3">
-            {gridArticles.slice(7, 10).map((article) => (
-              <Link
-                key={article.id}
-                to={`/article/${article.slug}`}
-                className="group overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
-              >
-                <div className="relative h-40 overflow-hidden sm:h-44">
-                  {article.hero_image ? (
-                    <img
-                      src={getCardImageUrl(article.hero_image, article.hero_focus)}
-                      alt={article.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      style={getImagePresentation(article.hero_focus, article.hero_crop)}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  ) : null}
-                </div>
-                <div className="p-3 sm:p-4">
-                  <div
-                    className="text-[10px] font-semibold uppercase tracking-[0.2em]"
-                    style={{ color: "var(--veritas-red)" }}
-                  >
-                    {article.category?.toUpperCase()}
+          {/* Smaller articles */}
+          {latestSmallArticles.length > 0 && (
+            <div
+              className={`grid grid-cols-1 gap-4 sm:gap-5 ${latestLargeArticles.length > 0 ? "mt-4" : ""} ${
+                latestSmallArticles.length === 1
+                  ? ""
+                  : latestSmallArticles.length === 2
+                    ? "sm:grid-cols-2"
+                    : "sm:grid-cols-2 md:grid-cols-3"
+              }`}
+            >
+              {latestSmallArticles.map((article) => (
+                <Link
+                  key={article.id || article.slug}
+                  to={`/article/${article.slug}`}
+                  className="group overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
+                >
+                  <div className="relative h-40 overflow-hidden sm:h-44">
+                    {isImageUsable(article.hero_image) ? (
+                      <ResilientImg
+                        src={getCardImageUrl(article.hero_image, article.hero_focus)}
+                        alt={article.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        style={getImagePresentation(article.hero_focus, article.hero_crop)}
+                        loading="lazy"
+                        decoding="async"
+                        onFail={() => markImageFailed(article.hero_image)}
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500">
+                        The Veritas
+                      </div>
+                    )}
                   </div>
-                  {article.is_live ? <LiveBadge className="mt-2" /> : null}
-                  <h3
-                    className="mt-1.5 text-[0.9rem] font-bold leading-snug group-hover:underline text-white"
-                    style={{
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden"
-                    }}
-                  >
-                    {article.title}
-                  </h3>
-                  <span className="mt-2 inline-block text-[11px] text-neutral-500">
-                    {getArticleDisplayTime(article)}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+                  <div className="p-3 sm:p-4">
+                    <div
+                      className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                      style={{ color: "var(--veritas-red)" }}
+                    >
+                      {article.category?.toUpperCase()}
+                    </div>
+                    {article.is_live ? <LiveBadge className="mt-2" /> : null}
+                    <h3
+                      className="mt-1.5 text-[0.9rem] font-bold leading-snug group-hover:underline text-white"
+                      style={{
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden"
+                      }}
+                    >
+                      {article.title}
+                    </h3>
+                    <span className="mt-2 inline-block text-[11px] text-neutral-500">
+                      {getArticleDisplayTime(article)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -1141,7 +1429,15 @@ export default function TheVeritasShowcase({
             <div className="h-px flex-1 bg-gradient-to-r from-transparent via-neutral-700 to-transparent" />
           </div>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-[40%_38%_22%] items-stretch">
+          <div
+            className={`grid grid-cols-1 gap-6 items-stretch ${
+              moreTopStoriesData.headlineList.length > 0 && moreTopStoriesData.mostReadList.length > 0
+                ? "md:grid-cols-[40%_38%_22%]"
+                : moreTopStoriesData.headlineList.length > 0 || moreTopStoriesData.mostReadList.length > 0
+                  ? "md:grid-cols-[46%_54%]"
+                  : ""
+            }`}
+          >
 
             {/* Left Column (Featured story card) — roughly 40% width */}
             <div className="flex flex-col">
@@ -1155,8 +1451,8 @@ export default function TheVeritasShowcase({
                 className="group flex flex-col h-full overflow-hidden rounded-md border border-neutral-800 bg-neutral-900 transition-all hover:border-neutral-600"
               >
                 <div className="relative overflow-hidden shrink-0">
-                  {moreTopStoriesData.featuredStory.hero_image ? (
-                    <img
+                  {isImageUsable(moreTopStoriesData.featuredStory.hero_image) ? (
+                    <ResilientImg
                       src={getCardImageUrl(moreTopStoriesData.featuredStory.hero_image, moreTopStoriesData.featuredStory.hero_focus)}
                       alt={moreTopStoriesData.featuredStory.title}
                       className="w-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -1166,10 +1462,11 @@ export default function TheVeritasShowcase({
                       }}
                       loading="lazy"
                       decoding="async"
+                      onFail={() => markImageFailed(moreTopStoriesData.featuredStory.hero_image)}
                     />
                   ) : (
-                    <div className="flex w-full items-center justify-center bg-neutral-950 text-[10px] uppercase tracking-widest text-neutral-600" style={{ aspectRatio: "4/3" }}>
-                      No image
+                    <div className="flex w-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-widest text-neutral-500" style={{ aspectRatio: "4/3" }}>
+                      The Veritas
                     </div>
                   )}
                 </div>
@@ -1196,73 +1493,77 @@ export default function TheVeritasShowcase({
             </div>
 
             {/* Middle Column (Text-only headline list) — roughly 38% width */}
-            <div className="flex flex-col">
-              <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.2em] text-transparent select-none hidden md:block">
-                Spacer
-              </div>
-              <div className="h-px bg-neutral-800 mb-4 hidden md:block" />
+            {moreTopStoriesData.headlineList.length > 0 && (
+              <div className="flex flex-col">
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.2em] text-transparent select-none hidden md:block">
+                  Spacer
+                </div>
+                <div className="h-px bg-neutral-800 mb-4 hidden md:block" />
 
-              <div className="flex flex-col justify-between h-full divide-y divide-neutral-800">
-                {moreTopStoriesData.headlineList.map((article, idx) => (
-                  <div key={article.slug} className={`py-3.5 ${idx === 0 ? "pt-0" : ""} ${idx === moreTopStoriesData.headlineList.length - 1 ? "pb-0" : ""}`}>
-                    <Link to={`/article/${article.slug}`} className="group block">
-                      <h3
-                        className="font-serif font-bold text-base sm:text-lg text-white group-hover:underline leading-snug"
-                        style={{
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden"
-                        }}
-                      >
-                        {article.title}
-                      </h3>
-                    </Link>
-                  </div>
-                ))}
+                <div className="flex flex-col justify-between h-full divide-y divide-neutral-800">
+                  {moreTopStoriesData.headlineList.map((article, idx) => (
+                    <div key={article.slug} className={`py-3.5 ${idx === 0 ? "pt-0" : ""} ${idx === moreTopStoriesData.headlineList.length - 1 ? "pb-0" : ""}`}>
+                      <Link to={`/article/${article.slug}`} className="group block">
+                        <h3
+                          className="font-serif font-bold text-base sm:text-lg text-white group-hover:underline leading-snug"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                            overflow: "hidden"
+                          }}
+                        >
+                          {article.title}
+                        </h3>
+                      </Link>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Right Column ("Most Read" list) — roughly 22% width */}
-            <div className="flex flex-col">
-              <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-400">
-                Most Read
-              </div>
-              <div className="h-px bg-neutral-800 mb-4" />
+            {moreTopStoriesData.mostReadList.length > 0 && (
+              <div className="flex flex-col">
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-400">
+                  Most Read
+                </div>
+                <div className="h-px bg-neutral-800 mb-4" />
 
-              <div className="flex flex-col divide-y divide-neutral-800">
-                {moreTopStoriesData.mostReadList.map((article, index) => {
-                  const isExclusive = article.is_exclusive || article.exclusive;
-                  return (
-                    <div key={article.slug} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                      <span className="font-sans font-bold text-[22px] text-neutral-400 select-none leading-none shrink-0 w-6 text-right">
-                        {index + 1}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <Link to={`/article/${article.slug}`} className="group block">
-                          <h4
-                            className="font-sans text-[13px] sm:text-[14px] font-semibold text-white group-hover:underline leading-snug"
-                            style={{
-                              display: "-webkit-box",
-                              WebkitLineClamp: 3,
-                              WebkitBoxOrient: "vertical",
-                              overflow: "hidden"
-                            }}
-                          >
-                            {isExclusive ? (
-                              <span className="inline-flex items-center bg-black text-white border border-neutral-700 font-sans text-[9px] font-extrabold tracking-wider px-1.5 py-0.5 rounded-full mr-1.5 uppercase select-none align-middle">
-                                EXCLUSIVE
-                              </span>
-                            ) : null}
-                            {article.title}
-                          </h4>
-                        </Link>
+                <div className="flex flex-col divide-y divide-neutral-800">
+                  {moreTopStoriesData.mostReadList.map((article, index) => {
+                    const isExclusive = article.is_exclusive || article.exclusive;
+                    return (
+                      <div key={article.slug} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                        <span className="font-sans font-bold text-[22px] text-neutral-400 select-none leading-none shrink-0 w-6 text-right">
+                          {index + 1}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <Link to={`/article/${article.slug}`} className="group block">
+                            <h4
+                              className="font-sans text-[13px] sm:text-[14px] font-semibold text-white group-hover:underline leading-snug"
+                              style={{
+                                display: "-webkit-box",
+                                WebkitLineClamp: 3,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden"
+                              }}
+                            >
+                              {isExclusive ? (
+                                <span className="inline-flex items-center bg-black text-white border border-neutral-700 font-sans text-[9px] font-extrabold tracking-wider px-1.5 py-0.5 rounded-full mr-1.5 uppercase select-none align-middle">
+                                  EXCLUSIVE
+                                </span>
+                              ) : null}
+                              {article.title}
+                            </h4>
+                          </Link>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
           </div>
         </section>
@@ -1296,16 +1597,21 @@ export default function TheVeritasShowcase({
                     to={`/article/${section.leadArticle.slug}`}
                     className="group overflow-hidden rounded-md border border-neutral-800 bg-neutral-900"
                   >
-                    {section.leadArticle.hero_image ? (
-                      <img
+                    {isImageUsable(section.leadArticle.hero_image) ? (
+                      <ResilientImg
                         src={getHeroImageUrl(section.leadArticle.hero_image, section.leadArticle.hero_focus)}
                         alt={section.leadArticle.title}
                         className="h-64 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] sm:h-72"
                         style={getImagePresentation(section.leadArticle.hero_focus, section.leadArticle.hero_crop)}
                         loading="lazy"
                         decoding="async"
+                        onFail={() => markImageFailed(section.leadArticle.hero_image)}
                       />
-                    ) : null}
+                    ) : (
+                      <div className="flex h-64 w-full items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-xs uppercase tracking-[0.25em] text-neutral-500 sm:h-72">
+                        The Veritas
+                      </div>
+                    )}
 
                     <div className="p-4 sm:p-5">
                       <div className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--veritas-red)]">
@@ -1328,18 +1634,19 @@ export default function TheVeritasShowcase({
                         className="grid min-h-[108px] grid-cols-[84px,1fr] gap-3 rounded-md border border-neutral-800 bg-neutral-900 p-2.5 transition-colors hover:border-neutral-700"
                       >
                         <div className="overflow-hidden rounded bg-neutral-950">
-                          {article.hero_image ? (
-                            <img
+                          {isImageUsable(article.hero_image) ? (
+                            <ResilientImg
                               src={getCardImageUrl(article.hero_image, article.hero_focus)}
                               alt={article.title}
                               className="h-full w-full object-cover"
                               style={getImagePresentation(article.hero_focus, article.hero_crop)}
                               loading="lazy"
                               decoding="async"
+                              onFail={() => markImageFailed(article.hero_image)}
                             />
                           ) : (
-                            <div className="flex h-full min-h-[92px] items-center justify-center bg-neutral-950 text-[10px] uppercase tracking-[0.24em] text-neutral-600">
-                              No Image
+                            <div className="flex h-full min-h-[92px] items-center justify-center bg-[radial-gradient(circle_at_top,#2a0408_0%,#111_65%,#050505_100%)] text-[10px] uppercase tracking-[0.24em] text-neutral-500">
+                              The Veritas
                             </div>
                           )}
                         </div>
