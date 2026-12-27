@@ -209,8 +209,8 @@ export default function Layout({ children }) {
               return (
                 <li
                   key={item}
-                  className="cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif"
-                  style={{ color: item === "Markets" ? "#FFCD1C" : isActive ? "var(--veritas-red)" : undefined }}
+                  className={`cursor-pointer transition-colors text-sm text-white/90 hover:text-[var(--veritas-red)] font-serif${item === "Markets" ? " veritas-markets-nav" : ""}`}
+                  style={{ color: item === "Markets" ? "#000000" : isActive ? "var(--veritas-red)" : undefined }}
                   onClick={() => {
                     if (item === "Home") {
                       navigate("/");
@@ -441,16 +441,6 @@ export default function Layout({ children }) {
               <h3 className="veritas-footer-col-heading">Features</h3>
               <ul className="veritas-footer-links">
                 <li><Link to="/trending" className="veritas-footer-link">The Veritas Desk</Link></li>
-                <li>
-                  <a
-                    href={LIVE_MONITOR_URL}
-                    {...(isExternalLiveUrl ? { target: "_blank", rel: "noreferrer" } : {})}
-                    className="veritas-footer-link veritas-footer-link--live"
-                  >
-                    <span className="veritas-footer-live-dot" aria-hidden="true" />
-                    Live Monitor
-                  </a>
-                </li>
                 <li><Link to="/?search=" className="veritas-footer-link">Search</Link></li>
               </ul>
 
@@ -531,6 +521,18 @@ export default function Layout({ children }) {
       </footer>
 
       <style>{`
+        .veritas-markets-nav {
+          background-color: #FFCD1C;
+          box-shadow: 0 0 0 3px #FFCD1C;
+          transition: transform 150ms ease, box-shadow 150ms ease;
+        }
+        .veritas-markets-nav:hover {
+          transform: translateY(-1px) scale(1.06);
+          box-shadow: 0 0 0 3px #FFCD1C, 0 0 8px 3px rgba(255, 205, 28, 0.2);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .veritas-markets-nav:hover { transform: none; }
+        }
 .veritas-search {
   position: relative;
   width: 46px;
